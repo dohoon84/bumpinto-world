@@ -14,10 +14,10 @@ const NIGHT_VIEW = { ahead0: -80, ahead1: 12, lat: 26, nearM: 110 };
 const NIGHT_KEEP = { ahead0: NIGHT_VIEW.ahead0 - 10, ahead1: NIGHT_VIEW.ahead1 + 12, lat: NIGHT_VIEW.lat + 10, nearM: NIGHT_VIEW.nearM + 16 };
 
 export class GangnamCars extends JzCars {
-  constructor({ drive, box, station, transit = null, world = null, base, hour = () => gameHour(), seed = 77, fix = true, peds = null, mobile = false }) {
+  constructor({ drive, box, station, transit = null, world = null, base, hour = () => gameHour(), seed = 77, fix = true, peds = null, mobile = false, extra = () => [] }) {
     super({
       drive, data: { meta: { bboxLocal: box }, station: station || { x: 0, z: 0 } },
-      transit, world, base, hour, stops: [], extra: () => [], seed, fix, peds,
+      transit, world, base, hour, stops: [], extra, seed, fix, peds,
     });
     this.gnBox = box;
     this.mobile = !!mobile;

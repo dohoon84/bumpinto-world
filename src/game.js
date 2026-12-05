@@ -474,6 +474,7 @@ gangnamNpc = corridor && corridorDir && corridorData?.gangnam && gangnamNpcEnabl
     isFree: (x, z) => corridor.isFree(x, z),
     freeSpot: (x, z) => corridor.freeSpot(x, z),
     tileReady: (k) => corridor.tiles?.get?.(k)?.dState === 3,
+    getLife: () => corridor?.life, // [taxi-regions] 호출 택시를 강남 차량이 피함
   })
   : null; // [gangnam-npc]
 const gangnamStreet = corridorDir && corridorData?.gangnam && gangnamStreetEnabled()
@@ -2530,6 +2531,7 @@ ride = corridor && params.get('ride') !== '0' ? mountRide({
   jzBuses: transit?.rideSim ? (() => { const a = Object.assign(Object.create(transit.rideSim), { gy: (x, z, ref = 0) => (terrain ? terrain.getGroundHeight(x, z, ref) : 0), vgy: (x, z, ref = 0) => (terrain ? terrain.getVehicleHeight(x, z, ref) : 0) }); return () => a; })() : null,
   params,
   // [ride] 정자 안을 달리는 호출 택시가 피해야 할 정자 라이브 택시·버스(읽기만)
+  regionObstacles: (x, z, R) => gangnamNpc?.obstacles(x, z, R) || [], // [taxi-regions] 강남 안 호출 택시가 피할 강남 NPC 차량(읽기만)
   liveObstacles: (x, z, R) => {
     const out = [];
     for (const t of taxis?.list || []) { const q = t.mesh.position; if (Math.abs(q.x - x) > R || Math.abs(q.z - z) > R) continue; const [sx, sz, dx, dz] = taxis._sample(t, t.s); out.push({ x: sx, z: sz, dx, dz, t }); }

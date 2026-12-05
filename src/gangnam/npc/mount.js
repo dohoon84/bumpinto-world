@@ -18,7 +18,7 @@ const boxDist = (b, x, z) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.ma
 export function mountGangnamNpc({
   scene, terrain = null, overlay = null, params, mobile = false, gangnam, baseUrl = '',
   isFree = () => true, freeSpot = (x, z) => ({ x, z }), tileReady = () => true, getHour = gameHour,
-  fetchJson = null,
+  fetchJson = null, getLife = () => null,
 } = {}) {
   if (!gangnamNpcEnabled(typeof params?.get === 'function' ? paramsToSearch(params) : (params || ''))) return null;
   const box = gangnam?.meta?.box;
@@ -30,6 +30,20 @@ export function mountGangnamNpc({
   let data = null, traffic = null, peds = null, cross = null, crowd = null;
   let loading = null, failed = false, clock = 0;
   const get = fetchJson || ((f) => fetch(baseUrl + f).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+
+  // [taxi-regions] 강남 안을 달리는 호출·하차 택시(코리더 차량 그래프의 지역 길) — 강남 차량이 앞차로 보고 피한다(읽기만)
+  const taxiRecs = new Map(), M = 40;
+  function taxiExtra() {
+    const cars = getLife()?.traffic?.cars; if (!cars?.rg) return [];
+    const out = [];
+    for (const t of cars.list) {
+      if (!t || t.parked || !(t.hired || t.keep) || !t.mesh) continue;
+      const p = t.mesh.position; if (p.x < box.x0 - M || p.x > box.x1 + M || p.z < box.z0 - M || p.z > box.z1 + M) continue;
+      let r = taxiRecs.get(t); if (!r) taxiRecs.set(t, (r = { corridor: true, hl: 2.4, hw: 0.95 }));
+      const h = t.mesh.rotation.y; r.x = p.x; r.z = p.z; r.hx = Math.sin(h); r.hz = Math.cos(h); r.v = t.v || 0; r.off = false; out.push(r);
+    }
+    return out;
+  }
 
   function pedPts() {
     if (!peds) return [];
@@ -64,7 +78,7 @@ export function mountGangnamNpc({
         drive: j.drive, box, station: j.meta?.station, base: carsOpt.base, hour: getHour,
         transit: { crossings: cross.crossings, pedLight: cross.pedLight, source: { vehicles: () => [] } },
         world: { groundY: (x, z, y) => (terrain?.getGroundHeight ? terrain.getGroundHeight(x, z, y || 0) : 0) },
-        fix: parseTrafficFix(params), peds: pedPts, watchEvening, mobile,
+        fix: parseTrafficFix(params), peds: pedPts, watchEvening, mobile, extra: taxiExtra,
       });
     }
   }
