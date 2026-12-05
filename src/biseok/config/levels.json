@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "1.3.0",
+  "version": "2026-11-25-draft1",
+  "levels": [
+    {
+      "level": 1,
+      "distanceMeters": 2,
+      "cpuProfileId": "cpu_1",
+      "firstTurn": "player"
+    },
+    {
+      "level": 2,
+      "distanceMeters": 2,
+      "cpuProfileId": "cpu_2",
+      "firstTurn": "cpu"
+    },
+    {
+      "level": 3,
+      "distanceMeters": 4,
+      "cpuProfileId": "cpu_3",
+      "firstTurn": "player"
+    },
+    {
+      "level": 4,
+      "distanceMeters": 4,
+      "cpuProfileId": "cpu_4",
+      "firstTurn": "cpu"
+    },
+    {
+      "level": 5,
+      "distanceMeters": 6,
+      "cpuProfileId": "cpu_5",
+      "firstTurn": "player"
+    }
+  ],
+  "match": {
+    "turnsPerRoundPerSide": 1,
+    "bothSuccess": "rematch",
+    "bothFailure": "rematch",
+    "singleSuccess": "winner",
+    "winsRequired": 2
+  }
+}

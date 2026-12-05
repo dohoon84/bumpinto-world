@@ -514,6 +514,13 @@ export function mountMobileHud({ handset } = {}) {
     if (shown(dn)) add(t('전단지', 'Flyer'), 'board', clk(dn), false);
     const dpo = J?.depot?.active && J.depot.interior?.mobileActs?.(); // [depot] 범창고 안: 계산·출구·빈 박스·카트 (E/Esc 대신 탭)
     if (dpo) { A.riding = true; for (const a of dpo.slice(0, 3)) add(a.label, a.icon || 'door', a.run, a.gold !== false); return A; }
+    // [biseok] 비석치기 가게 — 문 앞 들어가기 · 전광판 랭킹 (안에서는 게임 패널이 화면을 덮음)
+    const bsk = J?.biseok;
+    if (bsk && !S?.active) {
+      if (bsk.active || bsk.busy || bsk.boardOpen) return A;
+      if (bsk.nearDoor) add(t('비석치기 들어가기', 'Play Biseok'), 'door', () => bsk.actEnter?.() || pressKey('KeyE'));
+      else if (bsk.nearBoard) add(t('비석치기 랭킹', 'Biseok ranks'), 'board', () => bsk.actBoard?.() || pressKey('KeyR'), false);
+    }
     // [arcade] 오락실 — E/F/R 대신 터치 행동 버튼 (BUMP24 문 앞과 같은 패턴)
     const arc = J?.arcadeGame;
     if (arc && !S?.active) {

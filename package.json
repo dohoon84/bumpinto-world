@@ -93,6 +93,7 @@
     "subway:sync:migeum": "ROUTE=migeum-suin node scripts/e2e-subway-train-sync.mjs && ROUTE=migeum-shin node scripts/e2e-subway-train-sync.mjs",
     "perf:test": "node scripts/perf/test-perf-memory.mjs",
     "bungeo:test": "node scripts/test-bungeo-queue.mjs",
+    "biseok:test": "node scripts/test-biseok-rank.mjs",
     "jz:test": "node scripts/test-jz-traffic.mjs && node scripts/test-traffic-fix-all.mjs",
     "traffic:test": "node scripts/test-traffic-fix-all.mjs",
     "buslive:test": "node scripts/test-bus-live-ride.mjs",
@@ -108,6 +109,7 @@
     "guide:walk": "node scripts/guides/test-guide-walk.mjs ${MYEONGDONG_WALK_PORT:-5231} && WALK_VIEW=844x390 node scripts/guides/test-guide-walk.mjs ${MYEONGDONG_WALK_PORT:-5231} && node scripts/guides/test-ndm-edges.mjs ${MYEONGDONG_WALK_PORT:-5231}"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.14.0",
     "cannon-es": "^0.20.0",
     "three": "^0.186.1"
   },
