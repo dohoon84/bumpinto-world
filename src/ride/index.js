@@ -24,6 +24,7 @@ import { astar, routeLength, nearestCurbEdge, findStopAhead } from './route.js';
 import { createRideSound, announceText } from './sound.js';
 import { sharedAudioUnlock } from '../audio/unlock.js';
 import { isMobileMode } from '../mobile/flag.js';
+import { taxiTripOn, tripDuration, tripWaypoints, meterFare, payTrip, createTripOverlay, ROAD_K } from './trip.js'; // [taxi-intercity]
 
 const BOARD_R = 12, HOLD_MAX = 20, CO_R = 40, GHOST_JOIN = 16, FF = 6;
 const TAXI_CALL_TIMEOUT = 240, TAXI_WALK_AWAY = 160, TAXI_BOARD_R = 10;
@@ -62,7 +63,7 @@ export function parseRideSit(s) {
 
 // [mobile] 터치 화면에서는 키 안내(E·X·V·Y·Esc) 대신 버튼 이름으로
 const MOB = () => document.body.classList.contains('mobile');
-export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, canvas, travel, handset, prepare, canBoard, emitNow, myId, params = null, liveObstacles = null, jzBuses = null }) {
+export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, canvas, travel, handset, prepare, canBoard, emitNow, myId, params = null, liveObstacles = null, regionObstacles = null, regionTick = null, jzBuses = null }) {
   const pl = getPlayer;
   const log = createRideLog();
   const wallet = createWallet();
@@ -170,7 +171,7 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
   }
   const placeName = (x, z) => {
     let best = null, bd = 700;
-    for (const d of [...(travel?.dests || []), ...(JZ() ? JZ_DESTS : [])]) { if (d.x == null) continue; const dd = Math.hypot(d.x - x, d.z - z); if (dd < bd) { bd = dd; best = d; } }
+    for (const d of [...(travel?.dests || []), ...(JZ() ? JZ_DESTS : []), ...(corridor.life?.regionTaxi?.dests() || [])]) { if (d.x == null) continue; const dd = Math.hypot(d.x - x, d.z - z); if (dd < bd) { bd = dd; best = d; } }
     return best ? L(`${best.ko} 근처`, `near ${best.en}`) : L('길가', 'Roadside');
   };
   const card = () => wallet.card();
@@ -412,6 +413,7 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
 
   // ---------- 택시 ----------
   const liveNode = (cars, n) => corridor.inLive(cars.nodes[n].x, cars.nodes[n].z);
+  const TRIP_ON = taxiTripOn(); // [taxi-intercity] ?taxitrip=0 이면 예전처럼(같은 섬 목적지만, 화면 전환 없음)
   function hail() {
     if (ride?.mode === 'bus') { toast(L('버스에서 내린 뒤 택시를 불러 주세요', 'Get off the bus first')); return false; }
     if (ride?.mode === 'taxi') { toast(ride.phase === 'called' ? L('택시가 오고 있어요', 'Your taxi is on the way') : L('이미 택시를 이용 중이에요', 'You already have a taxi')); return false; }
@@ -419,6 +421,9 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
     if (!cars) { toast(L('택시를 불러올 수 없어요(코리더 차량 로딩 중)', 'Taxis are not ready yet')); return false; }
     const inLiveP = corridor.inLive(p.x, p.z);
     if (inLiveP && !JZ()) { toast(L('정자 라이브 구역에서는 택시 호출이 안 돼요 — 수내~잠실 구간에서 불러 주세요', 'Taxi hailing works on the Sunae–Jamsil corridor, not in the Jeongja live area')); return false; }
+    // [taxi-regions] 강남·성수·명동: 섬 길 데이터가 아직 안 왔거나(받는 중) 못 받았으면 그에 맞는 안내
+    const rgT = corridor.life?.regionTaxi, reg = rgT?.on ? rgT.at(p.x, p.z) : null;
+    if (reg && rgT.state(reg.id) !== 'ready') { toast(rgT.state(reg.id) === 'failed' ? L('이 지역은 택시가 아직 안 다녀요', 'Taxis are not available in this area yet') : L('이 지역 택시 길을 불러오는 중이에요. 잠시 후 다시 불러 주세요', 'Loading taxi roads for this area — try again in a moment')); return false; }
     const allow = JZ() ? null : (n) => !liveNode(cars, n); // [ride] 정자 차도가 붙어 있으면 정자 안 노드도 지남
     const pick = nearestCurbEdge(cars, p.x, p.z, { R: 60, allow });
     if (!pick || pick.d > 45) { toast(L('차도 가까이(길가)에서 불러 주세요', 'Stand near a road to hail a taxi')); return false; }
@@ -432,7 +437,7 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
       const len = routeLength(cars.nodes, route) + (t.cum[t.cum.length - 1] - t.s);
       if (!best || len < best.len) best = { t, route, len };
     }
-    if (!best && JZ()) best = spawnFor(cars, p, pick, allow);
+    if (!best && (JZ() || reg)) best = spawnFor(cars, p, pick, allow, !!reg); // [taxi-regions] 섬 안: 근처 코리더 택시가 없으니 섬 길 위에 빈 택시를 세워 보냄
     if (!best) { toast(L('근처에 빈 택시가 없어요. 잠시 후 다시 불러 주세요', 'No free taxi nearby — try again shortly')); return false; }
     const t = best.t;
     cars.hire(t); t.manual = true; t.vmul = TAXI_VMUL; // 호출된 택시는 ride 가 직접 스텝(막히면 잠시 다른 차를 무시해 빠져나옴)
@@ -445,22 +450,27 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
     return true;
   }
   // [ride] 빈 택시를 플레이어에서 120~320m 떨어진 길 위에 세워 보냄(정자 등 근처 코리더 택시가 없을 때). → { t, route, len, edge }
-  function spawnFor(cars, p, pick, allow) {
+  function spawnFor(cars, p, pick, allow, island = false) {
     cars.ensureTaxis?.();
     const free = cars.list.filter((t) => t && t.taxi && !t.hired && !t.manual).sort((a, b) => (b.parked - a.parked) || (Math.hypot(b.mesh.position.x - p.x, b.mesh.position.z - p.z) - Math.hypot(a.mesh.position.x - p.x, a.mesh.position.z - p.z)));
     const t = free[0]; if (!t) return null;
-    const C = 250, i0 = Math.floor(p.x / C), j0 = Math.floor(p.z / C), es = [];
-    for (let i = i0 - 2; i <= i0 + 2; i++) for (let j = j0 - 2; j <= j0 + 2; j++) for (const e of (cars.curbCells || cars.cells).get(i + ',' + j) || []) {
-      const n = cars.nodes[e.from], d = Math.hypot(n.x - p.x, n.z - p.z), k = cars.ways[e.way].k;
-      if (d < 120 || d > 320 || /^(motorway|trunk)|_link$|service/.test(k) || (allow && !allow(e.from))) continue;
-      es.push([d, e]);
-    }
-    es.sort((a, b) => a[0] - b[0]);
-    for (let k = 0; k < Math.min(14, es.length); k += 1 + (k > 4)) {
-      const e = es[k][1], route = astar(cars.nodes, cars.ways, e.to, pick.from, { allow });
-      if (!route) continue;
-      const len = routeLength(cars.nodes, route) + Math.hypot(cars.nodes[e.to].x - cars.nodes[e.from].x, cars.nodes[e.to].z - cars.nodes[e.from].z);
-      if (len < 1400) return { t, route, len, edge: { from: e.from, to: e.to, way: e.way } };
+    const C = 250, SP = island ? 3 : 2, i0 = Math.floor(p.x / C), j0 = Math.floor(p.z / C);
+    // [taxi-regions] 섬은 작아서 120~320m 밖에 길이 없을 수 있음 → 못 찾으면 30~700m 로 넓힘
+    for (const [lo, hi] of island ? [[120, 320], [30, 700]] : [[120, 320]]) {
+      const es = [];
+      for (let i = i0 - SP; i <= i0 + SP; i++) for (let j = j0 - SP; j <= j0 + SP; j++) for (const e of (cars.curbCells || cars.cells).get(i + ',' + j) || []) {
+        const n = cars.nodes[e.from], d = Math.hypot(n.x - p.x, n.z - p.z), k = cars.ways[e.way].k;
+        if (d < lo || d > hi || /^(motorway|trunk)|_link$|service/.test(k) || (allow && !allow(e.from))) continue;
+        if (island && !cars.ways[e.way].rg) continue; // 섬 안에서는 섬 길만(코리더 길은 이어져 있지 않음)
+        es.push([d, e]);
+      }
+      es.sort((a, b) => a[0] - b[0]);
+      for (let k = 0; k < Math.min(14, es.length); k += 1 + (k > 4)) {
+        const e = es[k][1], route = astar(cars.nodes, cars.ways, e.to, pick.from, { allow });
+        if (!route) continue;
+        const len = routeLength(cars.nodes, route) + Math.hypot(cars.nodes[e.to].x - cars.nodes[e.from].x, cars.nodes[e.to].z - cars.nodes[e.from].z);
+        if (len < 1400) return { t, route, len, edge: { from: e.from, to: e.to, way: e.way } };
+      }
     }
     return null;
   }
@@ -496,7 +506,13 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
   }
   const destList = () => {
     const p = pl().position;
-    return [...(travel?.dests || []), ...(JZ() ? JZ_DESTS : [])].filter((d) => d.x != null).map((d) => ({ ...d, dist: Math.hypot(d.x - p.x, d.z - p.z) })).filter((d) => d.dist > 120).sort((a, b) => a.dist - b.dist);
+    // [taxi-regions] 섬(강남·성수·명동)은 길이 따로 떨어져 있다: 섬 안에서는 같은 섬 목적지만, 섬 밖에서는 섬 목적지를 뺀다(어차피 못 감)
+    const rgT = corridor.life?.regionTaxi, here = rgT?.on ? rgT.at(p.x, p.z)?.id || null : undefined;
+    // [taxi-intercity] 길이 안 이어진 곳도 '이동 중' 화면 전환으로 간다 → 어디서나 모든 목적지(?taxitrip=0 이면 예전처럼 같은 섬만)
+    const reach = (d) => TRIP_ON || here === undefined || (rgT.at(d.x, d.z)?.id || null) === here;
+    const all = [...(travel?.dests || []), ...(JZ() ? JZ_DESTS : []), ...(rgT?.on ? rgT.dests() : [])].filter((d) => d.x != null && reach(d));
+    const uniq = all.filter((d, i) => !d.region || !all.some((q, j) => j < i && Math.hypot(q.x - d.x, q.z - d.z) < 200)); // 섬 정적 목적지가 이동 메뉴 목적지(성수·명동 등)와 겹치면 하나만
+    return uniq.map((d) => ({ ...d, dist: Math.hypot(d.x - p.x, d.z - p.z) })).filter((d) => d.dist > 120).sort((a, b) => a.dist - b.dist);
   };
   function openTaxiPanel() {
     const r = ride; if (!r) return;
@@ -571,12 +587,17 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
     return e ? { e, live } : null;
   }
   async function depart(speed) {
-    const r = ride, cars = TR()?.cars; if (!r || !cars || busy) return;
+    const r = ride; let cars = TR()?.cars; if (!r || !cars || busy) return;
+    // [taxi-intercity] 목적지가 아직 안 받은 섬이면 그 섬 길부터 받는다(길가 하차 지점을 찾으려고)
+    const rgT = corridor.life?.regionTaxi, dReg = TRIP_ON && rgT?.on ? rgT.at(r.dest.x, r.dest.z) : null;
+    if (dReg && rgT.state(dReg.id) !== 'ready') { busy = true; toast(L(`🚕 ${dReg.ko} 길 안내를 불러오는 중…`, `🚕 Loading roads around ${dReg.en}…`), 3); try { await rgT.ensure(dReg.id); } finally { busy = false; } if (ride !== r) return; cars = TR()?.cars; if (!cars) return; }
     const de = destEdge(cars, r.dest);
-    if (!de) { toast(L('그 근처에는 택시가 설 수 있는 길이 없어요', 'No drivable road near there')); return; }
+    if (!de && !TRIP_ON) { toast(L('그 근처에는 택시가 설 수 있는 길이 없어요', 'No drivable road near there')); return; }
     const allow = JZ() ? null : (n) => !liveNode(cars, n);
     const t = r.t;
-    const route = astar(cars.nodes, cars.ways, t.node, de.e.from, { allow });
+    const tp0 = t.mesh.position, sameIsland = !TRIP_ON || !rgT?.on || (rgT.at(tp0.x, tp0.z)?.id || null) === (dReg?.id || null); // 섬이 다르면 길이 없음(A* 생략)
+    const route = de && sameIsland ? astar(cars.nodes, cars.ways, t.node, de.e.from, { allow }) : null;
+    if (!route && TRIP_ON) { departTrip(speed, de, allow); return; } // 길이 이어져 있지 않음 → 장거리 이동(화면 전환)
     if (!route) { toast(L('경로를 찾지 못했어요. 다른 목적지를 골라 주세요', 'No route found — pick another destination')); return; }
     const code = speed === 'instant' ? 'taxi.instant' : speed === 'fast' ? 'taxi.fast' : 'taxi.drive';
     const routeLen = routeLength(cars.nodes, route) + (t.cum[t.cum.length - 1] - t.s);
@@ -604,6 +625,122 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
     toast(speed === 'fast' ? L(`⏩ 빨리감기 ×${FF}로 이동 중 — ${r.dest.label}`, `⏩ Fast-forward ×${FF} to ${r.dest.label}`) : L(`🚕 ${r.dest.label}(으)로 출발`, `🚕 Heading to ${r.dest.label}`));
     emitNow();
   }
+  // ---------- [taxi-intercity] 장거리 이동: 실제 길(lead) → '이동 중' 화면 전환(warp) → 목적지 근처 실제 길(arrive) ----------
+  //   길이 이어지지 않은 곳(코리더 ↔ 강남·성수·명동, 섬 ↔ 섬)도 택시로 간다. 순간이동처럼 보이지 않게 거리에 비례한 4~10초 전환 화면.
+  //   요금: 미터(실제 주행 + 건너뛴 직선 × ROAD_K)로 계산해 보여 주고 0원(payTrip: 결제 훅 자리, 지금은 아무것도 청구 안 함)
+  const LEAD_T = 2.5, PLACE_AT = 0.45; // 실제 길을 달리는 시간(초) · 전환 화면 몇 % 에서 목적지 근처로 옮길지(화면이 완전히 덮인 뒤)
+  let tripUi = null;
+  const won = (v) => '₩' + Math.round(v).toLocaleString('en-US');
+  const wpCands = () => [ // 경유지 후보: 역 + 이동 메뉴의 큰 명소(정자 안 작은 명소는 뺌)
+    ...(corridor.stations || []).map((st) => ({ ko: st.name, en: st.nameEn || st.name, x: st.x, z: st.z })),
+    ...(travel?.dests || []), ...(corridor.life?.regionTaxi?.dests() || []),
+  ];
+  // 목적지 길가(de.e)로 이어지는 '들어가는 길': 목적지에서 150~380m(없으면 60~700m) 떨어진 길가 간선 + A* 경로(120~800m, 300m 가까운 것부터)
+  function entryFor(cars, de, island, allow) {
+    const C = 250, SP = 3, x0 = de.e.x, z0 = de.e.z, i0 = Math.floor(x0 / C), j0 = Math.floor(z0 / C);
+    let best = null; // 범위 밖이어도 가장 짧은 후보(없는 것보다 낫다)
+    for (const [lo, hi] of [[150, 380], [60, 700]]) {
+      const es = [];
+      for (let i = i0 - SP; i <= i0 + SP; i++) for (let j = j0 - SP; j <= j0 + SP; j++) for (const e of (cars.curbCells || cars.cells).get(i + ',' + j) || []) {
+        const n = cars.nodes[e.from], d = Math.hypot(n.x - x0, n.z - z0), w = cars.ways[e.way];
+        if (d < lo || d > hi || /^(motorway|trunk)|_link$|service/.test(w.k) || (allow && !allow(e.from))) continue;
+        if (island ? !w.rg : w.rg) continue; // 섬 목적지는 섬 길에서, 아니면 섬 밖 길에서 들어감
+        es.push([d, e]);
+      }
+      es.sort((a, b) => Math.abs(a[0] - 300) - Math.abs(b[0] - 300)); // 300m 쯤부터: 목적지까지 실제로 잠깐(≈20~40초) 달리게
+      for (let k = 0; k < Math.min(14, es.length); k++) {
+        const e = es[k][1], route = astar(cars.nodes, cars.ways, e.to, de.e.from, { allow });
+        if (!route) continue;
+        const len = routeLength(cars.nodes, route) + Math.hypot(cars.nodes[e.to].x - cars.nodes[e.from].x, cars.nodes[e.to].z - cars.nodes[e.from].z);
+        if (len >= 120 && len < 800) return { route, len, edge: { from: e.from, to: e.to, way: e.way } };
+        if (len < 1400 && !(best && best.len < len)) best = { route, len, edge: { from: e.from, to: e.to, way: e.way } };
+      }
+    }
+    return best;
+  }
+  async function departTrip(speed, de, allow) {
+    const r = ride, cars = TR()?.cars; if (!r || !cars) return;
+    const t = r.t, tp = t.mesh.position;
+    const D = de ? { x: de.e.x, z: de.e.z } : { x: r.dest.x, z: r.dest.z };
+    const estM = Math.hypot(D.x - tp.x, D.z - tp.z) * ROAD_K;
+    busy = true;
+    const fare = await payTrip({ meters: Math.round(estM), meterWon: meterFare(estM), to: r.dest.label, card: card().id }); // 지금은 항상 0원(무료)
+    busy = false;
+    if (ride !== r) return;
+    if (!fare.ok) { toast(payFailText(fare)); return; }
+    stats.charges.push(fare);
+    r.fare = fare; r.speed = speed === 'instant' ? 'instant' : 'drive'; r.live = de?.live; r.routeLen = estM;
+    r.t0 = performance.now(); r.at = Date.now(); r.simT0 = r.simT || 0;
+    panel.hidden = true;
+    r.trip = { stage: 'lead', t0: r.simT || 0, D, de, allow, island: !!corridor.life?.regionTaxi?.at(D.x, D.z), meterWon: meterFare(estM), gapM: 0, T: 0, leadM: 0, wps: [], placed: false, entry: null };
+    if (speed === 'instant') { // 즉시 도착: 예전처럼 목적지 길가로 바로
+      r.trip.stage = 'arrive'; r.dist = estM;
+      corridor.preload?.(D.x, D.z);
+      if (de) { const e = de.e, hx = (cars.nodes[e.to].x - cars.nodes[e.from].x) / e.L, hz = (cars.nodes[e.to].z - cars.nodes[e.from].z) / e.L; finishTaxi(e.x - hz * 5.2, e.z + hx * 5.2, Math.atan2(hz, -hx)); }
+      else tripDropAtDest(r);
+      toast(L('⚡ 즉시 도착 (프리미엄 예정 기능 · 지금은 0원)', '⚡ Instant arrival (future premium · ₩0 for now)'));
+      return;
+    }
+    t.stop = null; t.state = 'drive'; t.latT = 0; t.vmul = TAXI_VMUL;
+    for (let g = 0; t.cum[t.cum.length - 1] - t.s < 220 && g < 40; g++) { const e = cars._choose(t); if (!e) break; cars._append(t, e); } // 잠깐 달릴 앞길
+    r.phase = 'drive'; r.last = tp.clone(); r.stuck = 0; r.stopReq = false;
+    toast(L(`🚕 ${r.dest.label}(으)로 출발 — 먼 길이라 이동 화면으로 갈게요`, `🚕 Heading to ${r.dest.label} — a long trip`));
+    emitNow();
+  }
+  // 길가 하차 지점이 없는 목적지(공원·전망대 등): 전환 화면이 끝나면 목적지 앞에 내려 줌
+  function tripDropAtDest(r) {
+    const D = r.trip.D, travelId = r.dest?.travelId, td = travelId && (travel?.dests || []).find((d) => d.id === travelId);
+    finishTaxi(D.x, D.z);
+    if (td && travel) travel.go(travelId);
+  }
+  function tripRemainM(r) {
+    const T = r.trip, tp = r.t.mesh.position;
+    if (T.stage === 'lead') return Math.hypot(T.D.x - tp.x, T.D.z - tp.z) * ROAD_K;
+    const p = Math.min(1, ((r.simT || 0) - T.w0) / T.T);
+    return (1 - p) * T.gapM * ROAD_K + (T.entry ? T.entry.len : 250);
+  }
+  function startWarp(r, t) {
+    const T = r.trip, tp = t.mesh.position, en = isEn();
+    T.stage = 'warp'; T.w0 = r.simT || 0; T.leadM = r.dist || 0;
+    T.gapM = Math.hypot(T.D.x - tp.x, T.D.z - tp.z); T.T = tripDuration(T.gapM);
+    T.wps = tripWaypoints({ x: tp.x, z: tp.z }, T.D, wpCands());
+    t.v = 0;
+    tripUi = tripUi || createTripOverlay();
+    const to = r.dest?.label || placeName(T.D.x, T.D.z);
+    tripUi.show({ en, title: en ? `Heading to ${to}…` : `${to}(으)로 이동 중…`, from: r.from || placeName(tp.x, tp.z), to, waypoints: T.wps });
+    const pre = corridor.preload?.(T.D.x, T.D.z); pre?.catch?.(() => {}); // 목적지 동네를 미리 받아 둠
+    renderHud();
+  }
+  function placeEntry(r, t, cars) {
+    const T = r.trip; T.placed = true;
+    if (!T.de) return;
+    const ent = entryFor(cars, T.de, T.island, T.allow);
+    if (!ent) return;
+    cars.placeOn(t, ent.edge); t.hired = true; t.manual = true;
+    cars.appendRoute(t, [...ent.route, { from: T.de.e.from, to: T.de.e.to, way: T.de.e.way }]);
+    setTaxiStop(cars, t, T.de.e); t.vmul = TAXI_VMUL;
+    cars._step(t, 0.001, []); // 메시 위치 갱신
+    T.entry = ent; r.dist = (r.dist || 0) + T.gapM * ROAD_K; r.last.copy(t.mesh.position);
+  }
+  // 한 프레임. seatTaxi 가 필요하면 true
+  function tripTick(r, t, cars, dt) {
+    const T = r.trip;
+    if (T.stage === 'lead') {
+      stepTaxi(t, dt, (r.alone || 0) > 0); r.dist += t.mesh.position.distanceTo(r.last); r.last.copy(t.mesh.position);
+      if ((r.simT || 0) - T.t0 >= LEAD_T || t.state === 'pickup' || t.cum[t.cum.length - 1] - t.s < 15) startWarp(r, t);
+      return true;
+    }
+    const p = Math.min(1, ((r.simT || 0) - T.w0) / T.T);
+    if (!T.placed && p >= PLACE_AT) placeEntry(r, t, cars);
+    tripUi?.update({ p, kmLeft: tripRemainM(r) / 1000, fareWon: meterFare(T.leadM + p * T.gapM * ROAD_K) });
+    if (p < 1) return true;
+    T.stage = 'arrive'; tripUi?.hide();
+    if (!T.entry) { r.dist = (r.dist || 0) + T.gapM * ROAD_K; T.meterWon = meterFare(r.dist); tripDropAtDest(r); toast(L(`🚕 도착했어요 · 미터 ${won(T.meterWon)} → 오늘은 무료 (0 bum)`, `🚕 You have arrived · meter ${won(T.meterWon)} → free today (0 bum)`), 5); return false; }
+    r.stuck = 0;
+    toast(L(`🚕 ${r.dest?.label || ''} 근처예요 — 곧 내려 드릴게요`, `🚕 Almost at ${r.dest?.label || ''}`));
+    renderHud();
+    return true;
+  }
   // 신호 대기 중인지(정지선 8m 안 + 차량 정지 신호) — 신호 대기는 '막힘'으로 세지 않음
   function atSignal(cars, t) {
     const tr = cars.transit; if (!tr?.pedLight || !t.sigQ) return false;
@@ -618,18 +755,20 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
     const live = corridor.inLive(p.x, p.z), BX = 120;
     for (const o of cars.list) { if (o === t || o.parked || (live && !o.hired && !o.keep)) continue; const q = o.mesh.position; if (Math.abs(q.x - p.x) > BX || Math.abs(q.z - p.z) > BX) continue; const [x, z, dx, dz] = cars._sample(o, o.s); others.push({ x, z, dx, dz, t: o }); }
     if (!live) { for (const v of B()?.near || []) if (Math.abs(v.x - p.x) < BX && Math.abs(v.z - p.z) < BX) others.push({ x: v.x, z: v.z, dx: Math.sin(v.heading), dz: Math.cos(v.heading), bus: true }); }
+    if (!live && cars.rg && cars._inRegion(p.x, p.z)) for (const o of regionObstacles?.(p.x, p.z, BX) || []) others.push({ x: o.x, z: o.z, dx: o.dx ?? o.hx ?? 0, dz: o.dz ?? o.hz ?? 0, t: { v: o.v || 0 } }); // [taxi-regions] 강남 NPC(hx/hz·v → 택시 _step 이 쓰는 dx/dz·t.v)
     else for (const o of liveObstacles?.(p.x, p.z, BX) || []) others.push(o);
     cars._step(t, dt, others);
   }
   function finishTaxi(x, z, ry) {
     const r = ride, cars = TR()?.cars;
+    if (r.trip) tripUi?.hide(); // [taxi-intercity]
     r.t.manual = false; cars?.release(r.t);
     const sp = corridor.freeSpot(x, z);
     pl().position.set(sp.x, B()?.gy(sp.x, sp.z, pl().position.y) ?? pl().position.y, sp.z);
     if (ry != null) pl().rotation.y = ry;
     pl().visible = true;
     if (r.fare) log.add({ mode: 'taxi', route: 'TAXI', routeName: TAXI_LIVERIES[r.t.liv]?.label || '택시', from: r.from, to: r.stopReq ? L(`${placeName(sp.x, sp.z)} (중간 하차)`, `${placeName(sp.x, sp.z)} (stopped early)`) : (r.dest?.label || placeName(sp.x, sp.z)), distM: r.dist, durSec: r.speed === 'instant' ? 0 : (r.simT || 0) - (r.simT0 || 0), at: r.at, end: Date.now(), fare: r.fare, speed: r.speed });
-    if (r.fare) emitTransit({ mode: 'taxi', phase: 'arrive', meters: r.dist || 0, rideId: `taxi-${r.at}`, dest: r.dest?.label ? { ko: r.dest.label, en: r.dest.label } : null }); // [econ-ui] trigger point
+    if (r.fare && !r.trip) emitTransit({ mode: 'taxi', phase: 'arrive', meters: r.dist || 0, rideId: `taxi-${r.at}`, dest: r.dest?.label ? { ko: r.dest.label, en: r.dest.label } : null }); // [econ-ui] trigger point
     const live = r.live, travelId = r.dest?.travelId;
     ride = null; panel.hidden = true; stats.alights++;
     handset?.refreshApp('wallet'); handset?.refreshApp('taxi');
@@ -641,7 +780,9 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
     const m = r.t.mesh, h = m.rotation.y; // 오른쪽(갓길) = (-cos h, sin h)
     if (reason === 'cancel') r.fare = r.fare || null;
     finishTaxi(m.position.x - Math.cos(h) * 2.6, m.position.z + Math.sin(h) * 2.6, h);
-    if (reason === 'arrive') toast(L('🚕 도착했어요', '🚕 You have arrived'));
+    if (r.trip) r.trip.meterWon = meterFare(r.dist || 0);
+    if (reason === 'arrive' && r.trip) toast(L(`🚕 도착했어요 · 미터 ${won(r.trip.meterWon)} → 오늘은 무료 (0 bum)`, `🚕 You have arrived · meter ${won(r.trip.meterWon)} → free today (0 bum)`), 5);
+    else if (reason === 'arrive') toast(L('🚕 도착했어요', '🚕 You have arrived'));
     else if (reason === 'stopreq') toast(L('🛑 요청하신 곳에 세웠어요 — 하차', '🛑 Pulled over as requested — you got out'));
     else if (reason === 'teleport') toast(L('이동하면서 택시에서 내렸어요', 'Left the taxi (teleport)'));
     else if (reason === 'stuck') toast(L('택시가 막혀서 근처에서 내렸어요', 'The taxi got stuck — dropped nearby'));
@@ -662,6 +803,7 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
       if (Math.hypot(tp.x - p.x, tp.z - p.z) > TAXI_WALK_AWAY + (r.phase === 'called' ? 400 : 0) && r.phase === 'wait') { cancelTaxi(false); toast(L('택시에서 멀어져 호출이 취소됐어요', 'You walked away — taxi call cancelled')); }
       return;
     }
+    if (r.phase === 'drive' && r.trip && r.trip.stage !== 'arrive') { if (tripTick(r, t, cars, dt)) seatTaxi(); return; } // [taxi-intercity]
     if (r.phase === 'drive') {
       const n = r.speed === 'fast' ? FF : 1;
       if (r.stuck > 6 && !(r.alone > 0)) { r.alone = 3; r.stuckTot = (r.stuckTot || 0) + r.stuck; r.stuck = 0; } // 다른 차에 막히면 3초간 무시(신호는 지킴)
@@ -679,6 +821,7 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
   // [ride] '세워주세요'(X · HUD · 패널 · 폰 앱): 앞쪽 첫 안전한 길가에 세운 뒤 하차. 요금(0원)·기록은 실제 이동 거리/시간
   function requestStop() {
     const r = ride; if (!r || r.mode !== 'taxi' || r.phase !== 'drive') return false;
+    if (r.trip && r.trip.stage !== 'arrive') { toast(L('🚕 장거리 이동 중이에요 — 목적지 근처에서 세워 드릴게요', '🚕 On a long trip — you can pull over near the destination')); return true; }
     if (r.stopReq) { toast(L('🛑 곧 세워 드릴게요', '🛑 Pulling over shortly')); return true; }
     const cars = TR()?.cars, t = r.t; if (!cars) return false;
     const cr = cars.transit?.crossings || [];
@@ -693,10 +836,14 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
     return true;
   }
   // 남은 거리(m): 정차 지점(목적지 또는 세워주세요 지점)까지 경로 길이
-  const remainM = (r) => Math.max(0, (r.t.stop ? r.t.stop.s : r.t.cum[r.t.cum.length - 1]) - r.t.s);
+  const remainM = (r) => (r.trip && r.trip.stage !== 'arrive' ? tripRemainM(r) : Math.max(0, (r.t.stop ? r.t.stop.s : r.t.cum[r.t.cum.length - 1]) - r.t.s));
   function ffTaxiInner(sec, until) { // 테스트용(debug.ffTaxi)
     let t = 0;
-    for (; t < sec && ride?.mode === 'taxi'; t += 0.1) { updateTaxi(0.1); if (until && until()) break; }
+    for (; t < sec && ride?.mode === 'taxi'; t += 0.1) {
+      updateTaxi(0.1);
+      const q = ride?.t?.mesh?.position; if (q) regionTick?.(0.1, q.x, q.z); // [taxi-intercity] 강남 NPC 도 같이 진행(안 그러면 멈춰 있는 차에 택시가 붙어 보임)
+      if (until && until()) break;
+    }
     renderHud();
     return t;
   }
@@ -1029,6 +1176,7 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
       pickDest(id) { if (ride?.mode !== 'taxi') return false; const x = destList().find((q) => q.id === id); if (!x) return false; ride.dest = { id: x.id, x: x.x, z: x.z, label: isEn() ? x.en : x.ko, travelId: x.id }; openTaxiPanel(); return true; },
       pickPoint(x, z) { if (ride?.mode !== 'taxi') return false; ride.dest = { id: '@map', x, z, label: placeName(x, z) }; openTaxiPanel(); return true; },
       depart,
+      trip() { const T = ride?.trip; if (!T) return null; return { stage: T.stage, p: T.stage === 'warp' ? Math.min(1, ((ride.simT || 0) - T.w0) / T.T) : T.stage === 'arrive' ? 1 : 0, T: T.T, gapM: T.gapM, leadM: T.leadM, placed: T.placed, entry: T.entry ? { len: T.entry.len } : null, wps: T.wps.map((w) => w.ko), meterWon: T.meterWon, fare: ride.fare, remainM: tripRemainM(ride) }; },
       startMapPick, pickAt, finishMapPick,
     },
   };
