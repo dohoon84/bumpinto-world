@@ -1,7 +1,7 @@
 // [taxi-regions] 강남·성수·명동 택시용 차도 그래프.
 //   코리더 차도 그래프(drive.json: 수내~잠실)에는 이 세 섬의 길이 없다 → 호출 택시가 '차도 가까이' 토스트만 띄웠다.
 //   각 섬의 지역 데이터(길 폴리라인)를 '지역 길(way.rg)'로 코리더 그래프에 덧붙인다.
-//     - 섬끼리·코리더와는 길로 이어져 있지 않다(실제로 떨어져 있음) → 택시는 같은 섬 안에서만 호출·이동
+//     - 섬끼리·코리더와는 길로 이어져 있지 않다(실제로 떨어져 있음). 호출은 그 섬 길에서. 다른 섬·코리더로 갈 때는 ride 의 장거리 이동(화면 전환)이 이어 준다([taxi-intercity])
 //     - 호출된 택시(hired)·내려 준 택시(keep)만 달린다: 스폰·무작위 주행 후보에서 빠져 코리더 NPC 차량 동작은 그대로
 //     - 데이터는 섬에 가까이 갔을 때 한 번만 받는다(landmark 가 이미 받은 파일 → 브라우저 캐시). 새 메시·draw 0
 //   ?taxiregions=0 이면 전부 끔(예전 동작).
@@ -9,11 +9,13 @@ const CAR = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclass
 const KEY = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
 export const WAKE_R = 420; // 섬 박스에서 이만큼 안이면 데이터를 받는다
 
+// stops: 택시 목적지(정적 좌표 — 섬 데이터를 받기 전에도 어디서나 목록에 보인다. [taxi-intercity])
 export const TAXI_REGIONS = [
-  { id: 'gangnam', file: 'gangnam/taxi.json', kind: 'osm', box: { x0: -7500, z0: -15500, x1: -6000, z1: -14000 }, ko: '강남', en: 'Gangnam', dest: (j) => (j?.station ? [{ id: 'rg-gangnam-stn', ko: '강남역', en: 'Gangnam Stn.', x: j.station.x, z: j.station.z }] : []) },
-  { id: 'seongsu', file: 'seongsu/seongsu.json', kind: 'osm', ko: '성수', en: 'Seongsu', box: { x0: -6710.7, z0: -19952.5, x1: -3481.4, z1: -18620 }, dest: (j) => [{ id: 'rg-seongsu-stn', ko: '성수역', en: 'Seongsu Stn.', x: j.station.x, z: j.station.z }, { id: 'rg-seongsu-hq', ko: '하우스 노웨어 서울', en: 'Haus Nowhere Seoul', x: -4371.7, z: -18970.1 }] },
-  { id: 'myeongdong', file: 'myeongdong/myeongdong.json', kind: 'osm', ko: '명동', en: 'Myeongdong', box: { x0: -11420, z0: -22080, x1: -10530, z1: -20990 }, dest: (j) => [{ id: 'rg-myeongdong-stn', ko: '명동역', en: 'Myeongdong Stn.', x: j.station.x, z: j.station.z }] },
+  { id: 'gangnam', file: 'gangnam/taxi.json', kind: 'osm', box: { x0: -7500, z0: -15500, x1: -6000, z1: -14000 }, ko: '강남', en: 'Gangnam', stops: [{ id: 'rg-gangnam-stn', ko: '강남역', en: 'Gangnam Stn.', x: -7097.7, z: -14453.3 }] },
+  { id: 'seongsu', file: 'seongsu/seongsu.json', kind: 'osm', ko: '성수', en: 'Seongsu', box: { x0: -6710.7, z0: -19952.5, x1: -3481.4, z1: -18620 }, stops: [{ id: 'rg-seongsu-stn', ko: '성수역', en: 'Seongsu Stn.', x: -4622.6, z: -19683.7 }, { id: 'rg-seongsu-hq', ko: '하우스 노웨어 서울', en: 'Haus Nowhere Seoul', x: -4371.7, z: -18970.1 }] },
+  { id: 'myeongdong', file: 'myeongdong/myeongdong.json', kind: 'osm', ko: '명동', en: 'Myeongdong', box: { x0: -11420, z0: -22080, x1: -10530, z1: -20990 }, stops: [{ id: 'rg-myeongdong-stn', ko: '명동역', en: 'Myeongdong Stn.', x: -10791.5, z: -21488.7 }] },
 ];
+export const regionStops = () => TAXI_REGIONS.flatMap((R) => R.stops.map((d) => ({ ...d, region: R.id })));
 
 export function taxiRegionsOn(q = typeof location !== 'undefined' ? location.search : '') {
   const s = q instanceof URLSearchParams ? q : new URLSearchParams(q || '');

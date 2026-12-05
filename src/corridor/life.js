@@ -12,7 +12,7 @@ import { extendLinkWithExpress, withExpressTerrain } from './pangyoExpress.js'; 
 import { mergeMigeumBus, MIGEUM_BUS_FILE } from './migeumBus.js'; // [migeum-bus]
 import { migeumTaxiExits } from './migeum.js'; // [migeum-taxibike]
 import { parseTrafficFix } from '../trafficFix.js'; // [traffic-fix]
-import { TAXI_REGIONS, WAKE_R, buildRegionGraph, taxiRegionsOn, regionAt } from './regionDrive.js'; // [taxi-regions]
+import { TAXI_REGIONS, WAKE_R, buildRegionGraph, taxiRegionsOn, regionAt, regionStops } from './regionDrive.js'; // [taxi-regions]
 
 export function createCorridorLife({ root, baseUrl, crossings, terrain, terrainT, world, overlay, stations, liveBox, params, proxy, mode, liveDrive = null, liveCrossings = null, renderer = null, hints = null, pangyoLink = false, migeumBus = false, express = null, extraCrowd = null, migeumTaxi = null }) {
   let buses = null, traffic = null, ready = false, error = null;
@@ -30,23 +30,29 @@ export function createCorridorLife({ root, baseUrl, crossings, terrain, terrainT
   }).catch((e) => { error = String(e); ready = true; console.warn('[corridor] life', e); });
   let nearBuses = [], busAcc = 0;
   // [taxi-regions] 강남·성수·명동 길: 섬 근처(WAKE_R)에 처음 오면 지역 데이터를 받아 호출 택시용으로 덧붙임(?taxiregions=0 이면 요청 없음)
-  const rgState = {}, rgDests = []; // id -> 'loading' | 'ready' | 'failed'
+  const rgState = {}, rgWait = {}; // id -> 'loading' | 'ready' | 'failed' · id -> Promise
   const rgOn = wantCars && taxiRegionsOn(params);
+  const rgDests = rgOn ? regionStops() : []; // [taxi-intercity] 정적 목적지(어디서나 고를 수 있음)
+  const loadRegion = (R) => {
+    if (rgWait[R.id]) return rgWait[R.id];
+    rgState[R.id] = 'loading';
+    return (rgWait[R.id] = get(R.file).then((j) => {
+      const g = j ? buildRegionGraph(R, j) : null;
+      if (!g?.ways.length || !traffic?.cars?.addRegionRoads(R.id, g, R.box)) { rgState[R.id] = 'failed'; return false; }
+      rgState[R.id] = 'ready'; return true;
+    }).catch(() => { rgState[R.id] = 'failed'; return false; }));
+  };
   const wakeRegions = (x, z) => {
     if (!rgOn || !traffic?.cars) return;
     for (const R of TAXI_REGIONS) {
       if (rgState[R.id] || x < R.box.x0 - WAKE_R || x > R.box.x1 + WAKE_R || z < R.box.z0 - WAKE_R || z > R.box.z1 + WAKE_R) continue;
-      rgState[R.id] = 'loading';
-      get(R.file).then((j) => {
-        const g = j ? buildRegionGraph(R, j) : null;
-        if (!g?.ways.length || !traffic?.cars?.addRegionRoads(R.id, g, R.box)) { rgState[R.id] = 'failed'; return; }
-        for (const d of R.dest(j)) rgDests.push({ ...d, region: R.id });
-        rgState[R.id] = 'ready';
-      }).catch(() => { rgState[R.id] = 'failed'; });
+      loadRegion(R);
     }
   };
+  // [taxi-intercity] 목적지 섬 길을 미리 받기(택시가 다른 섬으로 갈 때). 끝나면 true/false
+  const ensureRegion = (id) => { const R = TAXI_REGIONS.find((q) => q.id === id); return R && rgOn && traffic?.cars ? loadRegion(R) : Promise.resolve(false); };
   return {
-    regionTaxi: { on: rgOn, state: (id) => rgState[id] || null, at: (x, z) => regionAt(x, z), dests: () => rgDests },
+    regionTaxi: { on: rgOn, state: (id) => rgState[id] || null, at: (x, z) => regionAt(x, z), dests: () => rgDests, ensure: ensureRegion },
     loading,
     get buses() { return buses; }, get traffic() { return traffic; },
     update(dt, x, z) {

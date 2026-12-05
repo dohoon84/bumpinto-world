@@ -71,7 +71,7 @@ for (const S of SPOTS.filter((s) => (only ? only.includes(s.id) : (s.reg === fal
       for (const b of cand.slice(0, 8)) {
         tried++; D.pickPoint(b.x, b.z); await D.depart('drive');
         const t = document.getElementById('ride-toast'); toast = t && !t.hidden ? t.textContent : null;
-        if (D.state().phase === 'drive') return { dest: b, tried, listed, toast, state: D.state() };
+        if (D.state().phase === 'drive') return { dest: b, tried, listed, toast, state: D.state(), trip: D.trip?.() || null }; // [taxi-intercity] 같은 길망이면 trip=null(예전처럼 그냥 달림)
       }
       return { dest: null, tried, listed, toast };
     }, S);
