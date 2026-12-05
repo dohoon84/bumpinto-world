@@ -1,0 +1,22 @@
+/* [biseok] 바깥 안내(문 앞 E / 탭) · 페이드 · 전광판 상세 */
+#bsk-hint { position: fixed; left: 50%; bottom: 128px; transform: translateX(-50%); z-index: 1200; display: none; align-items: center; gap: 8px; padding: 10px 16px; border: 0; border-radius: 14px; background: #0c1d42e6; color: #fff; font: 700 15px system-ui, sans-serif; box-shadow: 0 6px 18px #0006; cursor: pointer; }
+#bsk-hint.on { display: inline-flex; }
+#bsk-hint kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 7px; background: #ffd230; color: #0c1d42; font: 900 14px system-ui, sans-serif; }
+body.mobile #bsk-hint kbd { display: none; }
+#bsk-fade { position: fixed; inset: 0; z-index: 6100; display: grid; place-items: center; align-content: center; gap: 6px; background: #0b1530; color: #fff; font: 800 26px system-ui, sans-serif; opacity: 0; pointer-events: none; visibility: hidden; }
+#bsk-fade span { font-size: 15px; color: #cde6fc; font-weight: 650; }
+#bsk-board { position: fixed; inset: 0; z-index: 6050; display: none; place-items: center; background: #0008; }
+#bsk-board.on { display: grid; }
+#bsk-board .bsk-card { width: min(92vw, 380px); max-height: 86vh; overflow: auto; padding: 18px 18px 14px; border-radius: 18px; background: #0c1d42; color: #fff; font: 650 14px system-ui, sans-serif; box-shadow: 0 10px 30px #0008; }
+#bsk-board h3 { margin: 0 0 4px; color: #ffd230; font-size: 20px; }
+#bsk-board .bsk-sub { margin: 0 0 10px; color: #7f9cc0; font-size: 12px; }
+#bsk-board .bsk-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+#bsk-board .bsk-tabs button, #bsk-board .bsk-close { border: 0; border-radius: 10px; padding: 7px 12px; background: #1d2f5a; color: #cde6fc; font: inherit; cursor: pointer; }
+#bsk-board .bsk-tabs button.on { background: #ffd230; color: #0c1d42; }
+#bsk-board ol { margin: 0; padding: 0; list-style: none; }
+#bsk-board li { display: grid; grid-template-columns: 32px 1fr auto; gap: 8px; padding: 7px 4px; border-bottom: 1px solid #ffffff14; font-variant-numeric: tabular-nums; }
+#bsk-board li.me { background: #ffd2301f; border-radius: 8px; }
+#bsk-board li b { color: #ffd230; }
+#bsk-board .bsk-empty { padding: 16px 0; color: #9fb6d3; text-align: center; }
+#bsk-board .bsk-close { display: block; width: 100%; margin-top: 12px; background: #ff3b3d; color: #fff; }
+.bsk-outside-hidden { visibility: hidden !important; pointer-events: none !important; }

@@ -1,0 +1,30 @@
+// [biseok] 전광판 랭킹 Worker 라우트 검사 — node:sqlite 메모리 DB 에 0008 마이그레이션을 올려 /biseok/* 를 직접 부른다(원격 D1 안 씀).
+// node scripts/test-biseok-rank.mjs
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { handleBiseok } from '../server/phone/src/biseok/routes.js';
+const db = new DatabaseSync(':memory:');
+db.exec(readFileSync('server/phone/migrations/0008_biseok_rank.sql', 'utf8'));
+const D1 = { prepare(sql) { const st = db.prepare(sql); let args = []; const o = { bind(...a) { args = a; return o; }, first() { return st.get(...args) ?? null; }, all() { return { results: st.all(...args) }; }, run() { return st.run(...args); } }; return o; } };
+const env = { DB: D1 };
+const call = async (method, path, body) => { const url = new URL('https://x' + path); const req = new Request(url, { method, body: body ? JSON.stringify(body) : undefined }); const r = await handleBiseok(req, env, url, {}); return { status: r.status, j: await r.json() }; };
+let r = await call('GET', '/biseok/board?period=today&deviceId=dev1');
+assert.equal(r.status, 200); assert.deepEqual(r.j.rows, []);
+r = await call('POST', '/biseok/run', { name: '도훈', score: 1300, level: 2, durationMs: 60000, deviceId: 'dev1' });
+assert.equal(r.status, 200, JSON.stringify(r.j)); assert.equal(r.j.best, 1300); assert.equal(r.j.rows[0].me, true);
+r = await call('POST', '/biseok/run', { name: '도훈', score: 500, level: 1, durationMs: 30000, deviceId: 'dev1' });
+assert.equal(r.j.best, 1300); assert.equal(r.j.rows[0].score, 1300);
+r = await call('POST', '/biseok/run', { name: '친구', score: 2200, level: 3, durationMs: 90000, deviceId: 'dev2' });
+assert.equal(r.j.rows[0].name, '친구'); assert.equal(r.j.rows[1].me, false);
+r = await call('POST', '/biseok/run', { name: '해커', score: 999999, level: 5, durationMs: 9e6, deviceId: 'dev3' });
+assert.equal(r.status, 400); assert.equal(r.j.reason, 'score');
+r = await call('POST', '/biseok/run', { name: '해커', score: 7100, level: 5, durationMs: 1000, deviceId: 'dev3' });
+assert.equal(r.status, 400); assert.equal(r.j.reason, 'fast');
+r = await call('POST', '/biseok/run', { name: '해커', score: 150, level: 1, durationMs: 60000, deviceId: 'dev3' });
+assert.equal(r.j.reason, 'step');
+r = await call('GET', '/biseok/board?period=week&deviceId=dev1');
+assert.equal(r.j.rows.length, 2); assert.equal(r.j.me.score, 1300);
+r = await handleBiseok(new Request('https://x/biseok/board'), { DB: D1, BISEOK_RANK_ENABLED: '0' }, new URL('https://x/biseok/board'), {});
+assert.equal(r.status, 404);
+console.log('server tests OK');

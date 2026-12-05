@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1.3.0",
+  "version": "2026-11-25-draft1",
+  "updatedAt": "2026-11-25",
+  "status": "draft",
+  "physics": {
+    "units": "SI",
+    "throwStone": {
+      "dimensionsM": [
+        0.12,
+        0.16,
+        0.025
+      ],
+      "massKg": 1.2
+    },
+    "targetStone": {
+      "dimensionsM": [
+        0.16,
+        0.24,
+        0.03
+      ],
+      "massKg": 2.5
+    },
+    "ground": {
+      "material": "packed_dirt",
+      "friction": 0.7,
+      "restitution": 0.1
+    },
+    "topple": {
+      "minimumTiltDegrees": 75,
+      "minimumDurationMs": 200,
+      "requireGroundContact": true
+    },
+    "resolution": {
+      "maximumPhysicsWindowMs": 4000,
+      "settlingGraceMs": 1000,
+      "restoreAnimationMs": 400
+    }
+  },
+  "throw": {
+    "powerPercentRange": [
+      0,
+      100
+    ],
+    "referenceFlightDistanceMetersAtFullPower": 7,
+    "referenceLaunchAngleDegrees": 45,
+    "referenceFlightDistanceDefinition": "No-air-drag ideal reference with calibrated release height; actual ground-range depends on angle, spin, collisions and height",
+    "launchAngleRangeDegrees": [
+      20,
+      60
+    ],
+    "defaultLaunchAngleDegrees": 40,
+    "horizontalAimRangeDegrees": [
+      -20,
+      20
+    ],
+    "horizontalAimRoundTripMs": 3000,
+    "aimTimeoutMs": 5000,
+    "onTimeout": "release_current_values",
+    "onZeroPowerAtTimeout": "consume_turn_miss"
+  },
+  "flags": {
+    "oneStoneTypeOnly": true,
+    "oneGroundTypeOnly": true,
+    "dynamicRigidBodies": true,
+    "forceTopple": false
+  }
+}

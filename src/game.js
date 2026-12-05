@@ -110,6 +110,7 @@ import { prepareJeongjaBp24, mountBasemapBp24, bp24DoorInfo } from './corridor/b
 import { mountBp24Nav } from './corridor/bp24Nav.js'; // [bp24nav]
 import { BUMP24_JEONGJA_AT, bump24AtSpot } from './corridor/bp24Locations.js';
 import { mountUnderpass } from './world/underpass.js'; // [depot-underpass] 정자동 토끼굴(경부고속도로 밑 보행 지하통로)
+import { mountBiseok } from './biseok/index.js'; // [biseok] 비석치기 가게 정자 광장 (?biseok=0 끔, 게임·Rapier 는 근처에서 지연 로드)
 import { mountDepot, DEPOT_AT, DEPOT_SPAWN } from './depot/index.js'; // [depot] 범창고 정자점 (?depot=0 끔, ?at=depot 입구 앞)
 import { evictGpu } from './evictGpu.js'; // [memory] 매장 입장 때 바깥 월드 GPU 를 잠시 내림
 import { clearGroup, usedOutside } from './hibernate.js'; // [memory] 폰: 바깥 월드 CPU(정점·캔버스)도 내림
@@ -758,7 +759,8 @@ const bump24Game = region.id === 'jeongja' ? mountBump24Game({
 if (bump24Game) { const withB24 = world.isBlocked; world.isBlocked = (x, z, r) => withB24(x, z, r) || bump24Game.blocks(x, z, r); } // [bump24game] 랭킹 토템
 // [arcade] BUMP 오락실 서현점 · 범핑팡 (?arcade=0 끔)
 // [arcade] 모바일은 presence join 전에도 문 앞 탭 입장이 되어야 함 → joined 불필요. 탈것·지하철·BUMP24 충돌만 막음.
-const arcadeCanApproach = () => !bikes.riding && !adminBike?.riding && !giftRiding() && !ride?.active && !trucks?.current && !subway?.active && !bump24Game?.active;
+let biseok = null; // [biseok] 아래(오락실 뒤)에서 만듦
+const arcadeCanApproach = () => !bikes.riding && !adminBike?.riding && !giftRiding() && !ride?.active && !trucks?.current && !subway?.active && !bump24Game?.active && !biseok?.active;
 let arcadeGame = null;
 const arcadeOpts = {
   renderer, scene, params, getPlayer: () => player, getCamera: () => camera,
@@ -789,6 +791,25 @@ if (region.id === 'jeongja') {
     arcadeModP.then((m) => attachArcade(m.mountArcade(arcadeOpts))).catch((e) => console.warn('[arcade]', e));
   }
 }
+// [biseok] 비석치기 가게 — 정자 광장 농구장 동쪽. 외관·전광판만 바로, 게임(Rapier)은 근처에서 import(). ?biseok=0 끔.
+biseok = region.id === 'jeongja' ? mountBiseok({
+  renderer, scene, overlay, params, getPlayer: () => player,
+  getAudioLevel: () => (bgm ? { muted: bgm.player.muted, volume: bgm.player.volume } : null),
+  getBgmPlayer: () => bgm?.player || null,
+  getSelfName: () => { try { return presence?.me?.name || '나'; } catch { return '나'; } },
+  isMobile: mobileMode,
+  canEnter: () => arcadeCanApproach() && !arcadeGame?.active && !depot?.active,
+  onInterior: (zone, inside) => {
+    selfInterior = inside;
+    overlay.setView(zone, inside?.camera);
+    emoteFx.setView(inside?.scene, inside?.camera);
+    remotes.setZone(zone, inside?.scene);
+    nameTag.zone = zone;
+    myBubble.item.zone = zone;
+    if (zone) emitMyStateNow();
+  },
+}) : null;
+if (biseok) { const withBsk = world.isBlocked; world.isBlocked = (x, z, r) => withBsk(x, z, r) || biseok.blocks(x, z, r); }
 // [depot] 범창고(BUMP DEPOT) 정자점 — 바깥은 외피만, 안(선반·상품·카트·물리)은 들어갈 때 지연 로드하고 나오면 해제. 정자만(?depot=0 끔).
 let worldParkedForDepot = false;
 let worldCpuDropped = false;
@@ -2525,7 +2546,7 @@ const cameraApp = mountCamera({ // [camera]
     const sp = subway?.active ? { ko: subway.place(false), en: subway.place(true) } : null; // [camera] 지하: '정자역 · 수인분당선 승강장' 등
     return { region: region.id, regionName: sp?.ko || region.name, regionEnName: sp?.en || region.enName || region.name, x: player.position.x, z: player.position.z, name: me?.name || '' };
   },
-  getView: () => arcadeGame?.view() || bump24Game?.view() || depot?.view() || subway?.view() || null, // [camera] [arcade] [bump24game] 매장·지하 장면
+  getView: () => biseok?.view() || arcadeGame?.view() || bump24Game?.view() || depot?.view() || subway?.view() || null, // [camera] [arcade] [bump24game] 매장·지하 장면
 });
 let bootReady = true;
 let bootTravel = Promise.resolve();
@@ -2685,6 +2706,7 @@ input.onKey = (e) => {
   if (placeGuides?.onKey(e)) return; // [place-guide] 남대문시장 안내판·안내원 E · 패널 Esc/1–6/←→
   if (corridor?.namsan?.cableGuide?.onKey?.(e)) return; // [cableguide] 케이블카 승강장 E/Enter: 바로 타기·다음 칸 예약
   if (arcadeGame?.onKey(e)) return; // [arcade] 오락실·범핑팡
+  if (biseok?.onKey(e)) return; // [biseok] 비석치기 들어가기·랭킹·나가기
   if (bump24Game?.onKey(e)) return; // [bump24game] 매장 들어가기·담기
   if (depot?.onKey(e)) return; // [depot] 범창고 들어가기·카트·담기
   if (subway?.onKey(e)) return; // [subway] 입구 앞 E · 대합실 안에서는 출구 고르기 등
@@ -2923,6 +2945,13 @@ function frameBody() {
     requestAnimationFrame(frame);
     return;
   }
+  // [biseok] 비석치기 경기 중: 월드 렌더 건너뛰고 세로 패널만
+  if ((biseok?.active || biseok?.busy) && biseok.frame(dt)) {
+    perfHud.tick();
+    memHud.tick();
+    requestAnimationFrame(frame);
+    return;
+  }
   // [bump24game] 매장 안: 도시 렌더 건너뛰고 내부 장면만
   if ((bump24Game?.active || bump24Game?.busy) && bump24Game.frame(dt, [dy, dp, dz], input.axes())) {
     myBubble.tick();
@@ -2955,6 +2984,7 @@ function frameBody() {
   if (bump24Game?.busy) { f = 0; s = 0; jump = false; } // [bump24game] 페이드 동안
   if (depot?.busy) { f = 0; s = 0; jump = false; } // [depot] 페이드 동안
   if (arcadeGame?.busy || arcadeGame?.active) { f = 0; s = 0; jump = false; } // [arcade]
+  if (biseok?.busy || biseok?.active) { f = 0; s = 0; jump = false; } // [biseok]
   if (dy || dp || dz || f || s || jump) wakeFromAfk();
   if (joined && jump && !board.open && jumpY <= 0.001 && !adminBike?.riding && !giftRiding()) { // [bike] [roadbike]
     if (mySit) {
@@ -3140,6 +3170,7 @@ function frameBody() {
   bump24Game?.outdoorTick(dt, (subwayCanEnter() && !subway?.active && !arcadeGame?.active) ? player.position : null); // [bump24game] 문 앞 들어가기 안내
   arcadeGame?.outdoorTick(dt, arcadeCanApproach() ? player.position : null); // [arcade] joined 대기 없이 문 앞 안내
   depot?.outdoorTick(dt, (arcadeCanApproach() && !arcadeGame?.active) ? player.position : null); // [depot] 범창고 문 앞 안내
+  biseok?.outdoorTick(dt, (arcadeCanApproach() && !arcadeGame?.active && !depot?.active) ? player.position : null); // [biseok] 문 앞·전광판 안내, 근처면 게임 미리 받기
   if (underpass) { underpass.tick(player); if (bikes.riding && underpass.zone(player.position.x, player.position.z) != null && player.position.y < -0.05) dismountBike(); } // [depot-underpass]
   gyeongbuSoon?.tick(dt); // [gyeongbu]
   bungeo?.update(dt, joined ? player.position : null, camera, cam.mode); // [bungeo]
@@ -3346,7 +3377,8 @@ ready: bootReady, region, tower, renderer, corridor, namsan: corridor?.namsan ||
   get ride() { return ride; }, remotes, presence, // [ride]
   cameraApp, // [camera]
   subway, serverClock, // [subway] [subway-sync]
-  bump24Game, arcadeGame, jeongjaBp24, bp24Nav, depot, underpass, // [depot] [depot-underpass] // [bump24game] [arcade] [bump24-jeongja] [bp24nav]
+  bump24Game, arcadeGame, jeongjaBp24, bp24Nav, depot, underpass, get biseok() { return biseok; }, // [biseok]
+  // [depot] [depot-underpass] // [bump24game] [arcade] [bump24-jeongja] [bp24nav]
   titles: titleLayer, // [weekly-titles]
   get pose() { return { sit: mySit, afk: myAfk, jy: jumpY, pew: !!mySeatPew }; }, // [subway-pose] 테스트용
   get pew() { return { near: !mySit && !!nearSeatHint?.pew, seated: !!mySeatPew && !!mySit }; }, // [cathedral-sit] 모바일 행동 버튼
