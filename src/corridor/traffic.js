@@ -77,13 +77,42 @@ class CorridorCars extends Taxis {
     }
     this.started = false;
   }
-  // [ride] 무작위 주행은 정자 덧붙인 길(jz)을 고르지 않음 — 호출 택시(hired)나 정자에서 손님을 내려 준 택시(keep)만 예외
+  // [ride] 무작위 주행은 정자 덧붙인 길(jz)·지역 길(rg)을 고르지 않음 — 호출 택시(hired)나 손님을 내려 준 택시(keep)만 예외
   _choose(t) {
     const n = this.nodes[t.node];
-    if (!this.jz || t.hired || t.keep || !n.out.some((e) => this.ways[e.way].jz)) return super._choose(t);
-    const o = n.out; n.out = o.filter((e) => !this.ways[e.way].jz);
+    if (!(this.jz || this.rg) || t.hired || t.keep || !n.out.some((e) => this.ways[e.way].jz || this.ways[e.way].rg)) return super._choose(t);
+    const o = n.out; n.out = o.filter((e) => !this.ways[e.way].jz && !this.ways[e.way].rg);
     try { return super._choose(t); } finally { n.out = o; }
   }
+  // [taxi-regions] 강남·성수·명동 길(regionDrive.js)을 이 그래프에 덧붙인다. g: { nodes:[[x,z]], ways }, box: 섬 박스.
+  //   spawn 격자(cells/edges)에는 넣지 않는다 → 코리더 NPC 차량은 그대로. 호출 택시 정차 지점 격자(curbCells)에만 들어간다.
+  addRegionRoads(id, g, box) {
+    if (!g?.ways?.length || this.regionsAdded?.has(id)) return 0;
+    (this.regionsAdded = this.regionsAdded || new Set()).add(id);
+    (this.rgBoxes = this.rgBoxes || []).push(box);
+    if (this.curbCells === this.cells) { this.curbCells = new Map(); for (const [k, v] of this.cells) this.curbCells.set(k, v.slice()); }
+    const base = this.nodes.length, wbase = this.ways.length;
+    for (const n of g.nodes) this.nodes.push({ x: n[0], z: n[1], out: [] });
+    for (const [wi, w0] of g.ways.entries()) {
+      const w = { ...w0, n: w0.n.map((i) => i + base), rg: 1 }, wid = wbase + wi; this.ways.push(w);
+      for (let i = 1; i < w.n.length; i++) {
+        const a = w.n[i - 1], b = w.n[i]; if (a === b) continue;
+        if (w.ow >= 0) this.nodes[a].out.push({ to: b, way: wid });
+        if (w.ow <= 0) this.nodes[b].out.push({ to: a, way: wid });
+      }
+    }
+    for (let ni = base; ni < this.nodes.length; ni++) {
+      const n = this.nodes[ni];
+      for (const e of n.out) {
+        if (this.ways[e.way].k === 'service') continue;
+        const k = Math.floor(n.x / CELL) + ',' + Math.floor(n.z / CELL);
+        if (!this.curbCells.has(k)) this.curbCells.set(k, []); this.curbCells.get(k).push({ from: ni, ...e });
+      }
+    }
+    this.rg = true;
+    return g.ways.length;
+  }
+  _inRegion(x, z) { const b = this.rgBoxes; if (!b) return false; for (const q of b) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1) return true; return false; }
   _inLive(x, z) { const b = this.live; return b && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1; }
   _inBox(x, z, m = 0) {
     if (!this.box) return true; // super() 의 _graph 단계: 모든 간선
@@ -154,7 +183,7 @@ class CorridorCars extends Taxis {
   }
   // edges: [{ from, to, way }] (from 은 t.node 부터 이어짐). 다 붙인 뒤 폴리라인 길이를 돌려준다.
   appendRoute(t, edges) { for (const e of edges) this._append(t, e); return t.cum[t.cum.length - 1]; }
-  release(t) { t.hired = false; t.manual = false; t.vmul = 0; t.stop = null; t.state = 'drive'; t.latT = 0; t.cool = 40; t.leaving = false; t.keep = this._inLive(t.mesh.position.x, t.mesh.position.z); this._extend(t); }
+  release(t) { t.hired = false; t.manual = false; t.vmul = 0; t.stop = null; t.state = 'drive'; t.latT = 0; t.cool = 40; t.leaving = false; t.keep = this._inLive(t.mesh.position.x, t.mesh.position.z) || this._inRegion(t.mesh.position.x, t.mesh.position.z); this._extend(t); } // [taxi-regions] 섬 안에서 내려 준 택시도 keep(섬 길을 계속 달림)
   // [ride] 시점이 정자 안일 때: 코리더 차량은 멈춰 숨기되, 호출 택시(hired)·정자에서 내려 준 택시(keep)만 움직이고 그린다
   updateLive(dt, fx, fz) {
     const act = this.list.filter((t) => !t.parked && (t.hired || t.keep));
