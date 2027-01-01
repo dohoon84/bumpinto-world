@@ -2543,27 +2543,6 @@ ride = corridor && params.get('ride') !== '0' ? mountRide({
   },
 }) : null;
 if (ride) { ride.setOverlay(overlay); remotes.rideHook = (p, dt) => ride.remoteHook(p, dt); }
-// [incheon-dep] 인천공항 출국 흐름 (?incheondep=0 이면 끔)
-const incheonDep = createDepartureHost({
-  regionId: region.id, mobile: mobileMode, cam,
-  airport: () => (corridor?.incheon?.ready ? corridor.incheon : null),
-  player: () => player,
-  name: () => me.name,
-  active: () => joined && !arriving && !handset.open && !board.open,
-  setFollow: () => setMode('follow'),
-  prepare: () => { if (bikes.riding) dismountBike(); if (adminBike?.riding) adminBike.dismount(); dismountGiftRides(); standUpFromSeat(); wakeFromAfk(); myEmote = ''; myEmoteUntil = 0; },
-  animate: (speed, dt) => { player.userData.sit = ''; animateAvatar(player, speed, dt); },
-  openWallet: () => handset.openApp('wallet'),
-  fly: () => {
-    // 지구본 이동과 같은 handleGateEnter: isFlightBetween → 기존 탑승권 화면 → navigateToRegion
-    setPassportActive(true);
-    pauseWorldSession();
-    const u = new URL(location.href);
-    if (u.searchParams.has('at')) { u.searchParams.delete('at'); history.replaceState(null, '', u.toString()); }
-    try { sessionStorage.setItem('bw.incheon.flight', '1'); } catch { /* noop */ }
-    handleGateEnter('starbase', { airportDeparture: true });
-  },
-});
 const perfHud = mountPerfHud({ renderer, corridor, params });
 const cameraApp = mountCamera({ // [camera]
   handset, renderer, scene, camera, cam, params, sms,
@@ -2727,6 +2706,28 @@ leaveBtn.onclick = () => {
   pauseWorldSession();
   startLobby?.();
 };
+// [incheon-dep] 인천공항 출국 흐름 (?incheondep=0 이면 끔)
+const incheonDep = createDepartureHost({
+  regionId: region.id, mobile: mobileMode, cam,
+  airport: () => (corridor?.incheon?.ready ? corridor.incheon : null),
+  player: () => player,
+  name: () => me.name,
+  active: () => joined && !arriving && !handset.open && !board.open,
+  setFollow: () => setMode('follow'),
+  prepare: () => { if (bikes.riding) dismountBike(); if (adminBike?.riding) adminBike.dismount(); dismountGiftRides(); standUpFromSeat(); wakeFromAfk(); myEmote = ''; myEmoteUntil = 0; },
+  animate: (speed, dt) => { player.userData.sit = ''; animateAvatar(player, speed, dt); },
+  openWallet: () => handset.openApp('wallet'),
+  fly: () => {
+    // 지구본 이동과 같은 handleGateEnter: isFlightBetween → 기존 탑승권 화면 → navigateToRegion
+    setPassportActive(true);
+    pauseWorldSession();
+    const u = new URL(location.href);
+    if (u.searchParams.has('at')) { u.searchParams.delete('at'); history.replaceState(null, '', u.toString()); }
+    try { sessionStorage.setItem('bw.incheon.flight', '1'); } catch { /* noop */ }
+    handleGateEnter('starbase', { airportDeparture: true });
+  },
+});
+
 input.onKey = (e) => {
   if (incheonDep.onKey(e)) return; // [incheon-dep] 체크인·보안검색·탑승 E, 카드 닫기 Esc
   if (placeGuides?.onKey(e)) return; // [place-guide] 남대문시장 안내판·안내원 E · 패널 Esc/1–6/←→
