@@ -40,8 +40,8 @@ export const INCHEON_DROP_3F = { ...incheonWorld(0, 95), y: INCHEON_Y3, local: [
  */
 export const INCHEON_BUS_9A = { ...incheonWorld(-36, 95), y: INCHEON_Y1, local: [-36, 95], floor: '1F', name: '제1터미널 1층 9A 승차장' };
 
-/** 도착 자리(?at=incheon): 3층 하차 자리 옆 인도(터미널 쪽), 터미널 정면을 보게 (cam.yaw: 카메라가 +z 뒤에 서서 -z 를 봄 → yaw = PI) */
-export const INCHEON_SPAWN = { ...incheonWorld(0, 80), y: INCHEON_Y3, face: Math.PI, name: '인천공항 제1터미널 3층 출국장' };
+/** 도착 자리(?at=incheon): 3층 하차 자리 옆 인도(터미널 쪽), 터미널 정면(-z 쪽)을 보게 (시선 = (-sin yaw, -cos yaw) → yaw = 0) */
+export const INCHEON_SPAWN = { ...incheonWorld(7, 87), y: INCHEON_Y3, face: 0, name: '인천공항 제1터미널 3층 출국장' };
 
 export function inIncheon(x, z, pad = 0, b = INCHEON_BOUNDS) {
   return x >= b.x0 - pad && x <= b.x1 + pad && z >= b.z0 - pad && z <= b.z1 + pad;
