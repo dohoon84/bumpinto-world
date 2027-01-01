@@ -238,6 +238,12 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     deck.position.set(D3.x, y3 - 0.45, D3.z - 5); deck.castShadow = true; tempAirport.add(deck); // 3층 상판 (윗면 y3)
     tempAirport.add(plane(400, 7, '#cfc8ba', D3.x, y3 + 0.01, D3.z - 17.5)); // 3층 터미널 쪽 인도
     root.add(tempAirport);
+    // 임시 3층 상판 위를 걸어도 떨어지지 않게. 실제 터미널이 지어지면 그쪽 바닥을 쓴다.
+    terrain?.addGroundExtra?.((x, z, refY) => {
+      if (corridor.incheon?.ready) return null;
+      if (Math.abs(x - D3.x) <= 200 && Math.abs(z - (D3.z - 5)) <= 16 && refY >= y3 - 1) return y3;
+      return null;
+    });
   }
 
   // 버스 메시: 대기 버스(정류소에 오는 차)와 타는 버스는 같은 메시 하나를 쓴다
@@ -288,7 +294,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
   const toast = (m, sec = 3.5) => { toastEl.textContent = m; toastEl.hidden = false; toastT = sec; };
   const caption = (m, sec = 7) => { capEl.innerHTML = '<span class="ic">📢</span>' + esc(m); capEl.hidden = false; capT = sec; };
   const style = document.createElement('style');
-  style.textContent = '#airport-bus-prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.9);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;pointer-events:none;white-space:nowrap}#airport-bus-prompt b{color:#f4c430}.airport-bus-card .num{background:#111418 !important;color:#f4c430 !important}#airport-bus-card{width:350px;max-width:calc(100vw - 24px)}#airport-bus-toast{width:max-content;max-width:min(720px,90vw);box-sizing:border-box;text-align:center}@media(max-height:480px){#airport-bus-prompt{bottom:64px;padding:5px 10px;font-size:12px}#airport-bus-card{left:50%;bottom:12px;transform:translateX(-50%);width:320px;gap:6px;padding:5px 8px}#airport-bus-card .num{min-width:42px;padding:4px 6px;font-size:14px}#airport-bus-toast{top:58px;font-size:12px;padding:4px 10px}#airport-bus-caption{top:auto;bottom:64px;font-size:12px;padding:4px 12px;max-width:60vw}#airport-bus-map .box{max-height:calc(100vh - 16px)}}';
+  style.textContent = '#airport-bus-prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.9);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;pointer-events:none;white-space:nowrap}#airport-bus-prompt b{color:#f4c430}.airport-bus-card .num{background:#111418 !important;color:#f4c430 !important}#airport-bus-card{width:350px;max-width:calc(100vw - 24px)}#airport-bus-toast{width:max-content;max-width:min(720px,90vw);box-sizing:border-box;text-align:center}#airport-bus-down{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.92);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}#airport-bus-down[hidden]{display:none}@media(max-height:480px){#airport-bus-down{bottom:64px}#airport-bus-card{width:390px}#airport-bus-prompt{bottom:64px;padding:5px 10px;font-size:12px}#airport-bus-card{left:50%;bottom:12px;transform:translateX(-50%);width:320px;gap:6px;padding:5px 8px}#airport-bus-card .num{min-width:42px;padding:4px 6px;font-size:14px}#airport-bus-toast{top:58px;font-size:12px;padding:4px 10px}#airport-bus-caption{top:auto;bottom:64px;font-size:12px;padding:4px 12px;max-width:60vw}#airport-bus-map .box{max-height:calc(100vh - 16px)}}';
   document.head.appendChild(style);
 
   const STOPS_OUT = [
@@ -324,7 +330,21 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     mapEl.hidden = false;
   }
   mapEl.addEventListener('click', (e) => { if (e.target.closest('[data-abmap=close]') || e.target === mapEl) { mapOpen = false; mapEl.hidden = true; } });
-  card.addEventListener('click', (e) => { if (e.target.closest('[data-ab]')) { mapOpen = !mapOpen; if (mapOpen) renderMap(); else mapEl.hidden = true; } });
+  // 터미널이 아직 없는 동안: 임시 3층에서 1층 9A로 내려갈 수 있는 버튼
+  const downBtn = document.createElement('button'); downBtn.type = 'button'; downBtn.id = 'airport-bus-down'; downBtn.hidden = true; document.body.appendChild(downBtn);
+  downBtn.addEventListener('click', () => {
+    if (rs || corridor.incheon?.ready) return;
+    const p = pl().position;
+    if (Math.abs(p.x - D3.x) > 200 || Math.abs(p.z - D3.z) > 40 || p.y < 4) return;
+    p.set(A9.x + 8, A9.y, A9.z - 6);
+    downBtn.hidden = true;
+  });
+
+  card.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-ab]')?.getAttribute('data-ab');
+    if (a === 'bell') { onKey({ code: 'KeyE', repeat: false }); return; }
+    if (a === 'cam') { onKey({ code: 'KeyV', repeat: false }); return; }
+    if (a) { mapOpen = !mapOpen; if (mapOpen) renderMap(); else mapEl.hidden = true; } });
 
   let cardHtml = '';
   function renderCard() {
@@ -334,7 +354,8 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
       const dir = rs.dir === 'out' ? (en ? 'toward Incheon Airport T1' : '인천공항 T1 방면') : (en ? 'toward Jeongja Stn.' : '정자역 방면');
       html = '<button type="button" class="num" data-ab="map" title="' + (en ? 'Route map' : '노선도') + '">5400</button>'
         + '<div class="tx"><b>' + esc(dir) + '</b><small>' + (en ? 'Next' : '다음') + ' · ' + esc(en ? list[nx].en : list[nx].ko) + (rs.bell ? ' · 🔔' : '') + '</small></div>'
-        + '<button type="button" class="mp" data-ab="map">🗺️ ' + (en ? 'Route map' : '노선도') + '</button>';
+        + '<button type="button" class="mp" data-ab="map">🗺️ ' + (en ? 'Route map' : '노선도') + '</button>'
+        + (document.body.classList.contains('mobile') ? '<button type="button" class="mp" data-ab="bell" aria-label="' + (en ? 'Stop bell' : '하차 벨') + '">🔔</button><button type="button" class="mp" data-ab="cam" aria-label="' + (en ? 'View' : '시점') + '">🎥</button>' : '');
     }
     if (html !== cardHtml) { cardHtml = html; card.innerHTML = html; card.hidden = !html; }
   }
@@ -439,7 +460,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
       ? [{ ko: '수내역', en: 'Sunae', u: 0.22 }, { ko: '서현역', en: 'Seohyeon', u: 0.42 }, { ko: '고속도로', en: 'Expressway', u: 0.7 }]
       : [{ ko: '고속도로', en: 'Expressway', u: 0.45 }, { ko: '서현역 · 수내역', en: 'Seohyeon · Sunae', u: 0.8 }];
     overlay.show({
-      en, title: r.dir === 'out' ? (en ? 'Heading to Incheon Airport T1…' : '인천공항 T1(으)로 이동 중…') : (en ? 'Heading to Jeongja Stn.…' : '정자역(으)로 이동 중…'),
+      en, title: r.dir === 'out' ? (en ? 'Heading to Incheon Airport T1…' : '인천공항 T1로 이동 중…') : (en ? 'Heading to Jeongja Stn.…' : '정자역으로 이동 중…'),
       from: r.dir === 'out' ? (en ? 'Jeongja Stn.' : '정자역') : (en ? 'Incheon Airport T1' : '인천공항 T1'),
       to: r.dir === 'out' ? (en ? 'Incheon Airport T1 3F' : '인천공항 T1 3층 출국장') : (en ? 'Jeongja Stn. (Exit 3)' : '정자역 (3번 출구 쪽)'),
       waypoints: wps, fareL: en ? 'Fare' : '요금', free: en ? 'Free today · 0 bum' : '오늘은 무료 · 0 bum',
@@ -608,16 +629,27 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
       const p = pl().position, mob = document.body.classList.contains('mobile');
       if (b) html = '🚌 <b>5400</b> ' + (b === 'out' ? L('인천공항행', 'to Incheon Airport') : L('정자역행', 'to Jeongja')) + ' — ' + (mob ? L('<b>버스 타기</b>', 'tap <b>Board</b>') : L('<b>E</b> 탑승', 'press <b>E</b> to board'));
       else if (!ride?.active && Math.hypot(p.x - bs.x, p.z - bs.z) < 14) { const n = nextIn(clock); html = '✈ ' + L('공항버스 5400 인천공항', 'Airport bus 5400') + ' · ' + (phaseOf(clock).ph === 'dwell' ? L('정차 중', 'stopped') : n < 60 ? L('곧 도착', 'arriving soon') : L(Math.ceil(n / 60) + '분 후 도착', 'in ' + Math.ceil(n / 60) + ' min')); }
-      else if (!ride?.active && Math.hypot(p.x - A9.x, p.z - A9.z) < 16) { const n = nextIn(clock); html = '✈ ' + L('공항버스 5400 정자역 방면', 'Airport bus 5400 to Jeongja') + ' · ' + (n < 60 ? L('곧 도착', 'arriving soon') : L(Math.ceil(n / 60) + '분 후 도착', 'in ' + Math.ceil(n / 60) + ' min')); }
+      else if (!ride?.active && Math.abs(p.y - A9.y) < 4 && Math.hypot(p.x - A9.x, p.z - A9.z) < 16) { const n = nextIn(clock); html = '✈ ' + L('공항버스 5400 정자역 방면', 'Airport bus 5400 to Jeongja') + ' · ' + (n < 60 ? L('곧 도착', 'arriving soon') : L(Math.ceil(n / 60) + '분 후 도착', 'in ' + Math.ceil(n / 60) + ' min')); }
     }
     if (html !== promptHtml) { promptHtml = html; prompt.innerHTML = html; prompt.hidden = !html; }
     renderCard();
+    {
+      const p = pl().position;
+      const showDown = !rs && !corridor.incheon?.ready && Math.abs(p.x - D3.x) <= 200 && Math.abs(p.z - (D3.z - 5)) <= 16 && p.y > 4;
+      if (showDown) { const t = L('↓ 1층 9A 승차장으로 내려가기', '↓ Go down to 1F platform 9A'); if (downBtn.textContent !== t) downBtn.textContent = t; }
+      if (downBtn.hidden === showDown) downBtn.hidden = !showDown;
+    }
     if (mapOpen && rs) renderMap();
   }
 
   function forceAlight() {
     if (!rs) return;
     rs = null; overlay?.hide(true); sound.stopBus?.(); dropBus(); pl().visible = true; mapOpen = false; mapEl.hidden = true;
+  }
+
+  if (ride?.hail) {
+    const hail = ride.hail;
+    ride.hail = (...a) => { if (rs) { toast(L('버스에서 내린 뒤 택시를 불러 주세요', 'Get off the bus first')); return false; } return hail.apply(ride, a); };
   }
 
   return {

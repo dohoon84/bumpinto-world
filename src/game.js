@@ -2545,7 +2545,7 @@ ride = corridor && params.get('ride') !== '0' ? mountRide({
 if (ride) { ride.setOverlay(overlay); remotes.rideHook = (p, dt) => ride.remoteHook(p, dt); }
 // [incheon-bus] 공항버스 5400: 정자역 07051 정류소 ↔ 인천공항 T1. 기존 ride 의 active·탑승 가능·카메라를 감싸서 게임 쪽 분기는 그대로 둔다.
 const airportBus = corridor && params.get('ride') !== '0' ? mountAirportBus({
-  scene, corridor, terrain, getPlayer: () => player, camera, cam, ride, params,
+  scene, corridor, terrain, getPlayer: () => player, cam, ride, params,
   prepare: () => { if (bikes.riding) dismountBike(); if (adminBike?.riding) adminBike.dismount(); dismountGiftRides(); standUpFromSeat(); wakeFromAfk(); myEmote = ''; myEmoteUntil = 0; renderEmoteBar(); },
   canBoard: () => joined && !board.open && !trucks?.current,
 }) : null;
