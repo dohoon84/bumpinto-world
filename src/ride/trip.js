@@ -57,13 +57,15 @@ const won = (v) => '₩' + Math.round(v).toLocaleString('en-US');
 // 오버레이(DOM). 한 번 만들고 숨겨 둔다. update(p) 는 바뀐 글자만 고친다
 //   [incheon-bus] opts 로 다른 탈것(공항버스)도 같은 화면을 쓴다: { id, cls, icon, chip:{ko,en} }. 기본값은 택시 그대로.
 export function createTripOverlay(parent = document.body, opts = {}) {
+  // [incheon-bus] opts.vehicle: 도로 위 탈것 그림(인라인 SVG). 없으면 예전처럼 이모지. opts.chipIcon: 카드 머리 칩 그림.
   const icon = opts.icon || '🚕', chip = opts.chip || { ko: '택시', en: 'TAXI' };
+  const vehicle = opts.vehicle || icon, chipIcon = opts.chipIcon || icon;
   const el = document.createElement('div');
   el.id = opts.id || 'ride-trip'; if (opts.cls) el.className = opts.cls; el.hidden = true;
-  el.innerHTML = `<div class="scene" aria-hidden="true"><div class="sky"></div><div class="sun"></div><div class="far lay"></div><div class="near lay"></div><div class="lamps lay"></div><div class="road"><div class="dash lay"></div></div><div class="cab"><span class="wind"></span>${icon}</div></div>
-    <div class="card"><div class="hd"><span class="chip">${icon} <i data-t="chip"></i></span><b data-t="title"></b></div>
+  el.innerHTML = `<div class="scene" aria-hidden="true"><div class="sky"></div><div class="sun"></div><div class="far lay"></div><div class="near lay"></div><div class="lamps lay"></div><div class="road"><div class="dash lay"></div></div><div class="cab"><span class="wind"></span>${vehicle}</div></div>
+    <div class="card"><div class="hd"><span class="chip">${chipIcon} <i data-t="chip"></i></span><b data-t="title"></b></div>
       <div class="route"><span data-t="from"></span><span class="arr">→</span><span data-t="to"></span></div>
-      <div class="bar"><i data-t="fill"></i><em data-t="pin">${icon}</em></div>
+      <div class="bar"><i data-t="fill"></i><em data-t="pin">${opts.vehicle ? chipIcon : icon}</em></div>
       <div class="stats"><div><small data-t="kmL"></small><b data-t="km"></b> km</div><div><small data-t="fareL"></small><b class="meter" data-t="fare"></b></div><div class="free" data-t="free"></div></div>
       <div class="wps" data-t="wps"></div></div>`;
   parent.appendChild(el);

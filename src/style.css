@@ -3543,3 +3543,6 @@ body.has-bgm :is(#ride-toast, #airport-bus-toast) { top: 154px; }
 /* [notice-image-crop] 공지 본문 이미지(포스터 등 세로 이미지)가 잘리지 않게: 잘라 채우기(cover) 대신 전체 보이기(contain) */
 #board-modal .board-detail-content .ni-inline img { height: auto; max-height: 560px; object-fit: contain; }
 #board-modal .ni-detail .ni-thumb img { object-fit: contain; }
+/* [incheon-bus] '이동 중' 화면의 검정 공항버스(5400) 그림. 택시 화면은 그대로 */
+#airport-bus-trip .cab .airport-bus-svg { display: block; filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)); }
+@media (max-height: 480px) { #airport-bus-trip .cab .airport-bus-svg { width: 70px; height: 88px; } }
