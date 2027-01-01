@@ -55,13 +55,15 @@ export function tripWaypoints(from, to, cands, n = 5) {
 const won = (v) => '₩' + Math.round(v).toLocaleString('en-US');
 
 // 오버레이(DOM). 한 번 만들고 숨겨 둔다. update(p) 는 바뀐 글자만 고친다
-export function createTripOverlay(parent = document.body) {
+//   [incheon-bus] opts 로 다른 탈것(공항버스)도 같은 화면을 쓴다: { id, cls, icon, chip:{ko,en} }. 기본값은 택시 그대로.
+export function createTripOverlay(parent = document.body, opts = {}) {
+  const icon = opts.icon || '🚕', chip = opts.chip || { ko: '택시', en: 'TAXI' };
   const el = document.createElement('div');
-  el.id = 'ride-trip'; el.hidden = true;
-  el.innerHTML = `<div class="scene" aria-hidden="true"><div class="sky"></div><div class="sun"></div><div class="far lay"></div><div class="near lay"></div><div class="lamps lay"></div><div class="road"><div class="dash lay"></div></div><div class="cab"><span class="wind"></span>🚕</div></div>
-    <div class="card"><div class="hd"><span class="chip">🚕 <i data-t="chip"></i></span><b data-t="title"></b></div>
+  el.id = opts.id || 'ride-trip'; if (opts.cls) el.className = opts.cls; el.hidden = true;
+  el.innerHTML = `<div class="scene" aria-hidden="true"><div class="sky"></div><div class="sun"></div><div class="far lay"></div><div class="near lay"></div><div class="lamps lay"></div><div class="road"><div class="dash lay"></div></div><div class="cab"><span class="wind"></span>${icon}</div></div>
+    <div class="card"><div class="hd"><span class="chip">${icon} <i data-t="chip"></i></span><b data-t="title"></b></div>
       <div class="route"><span data-t="from"></span><span class="arr">→</span><span data-t="to"></span></div>
-      <div class="bar"><i data-t="fill"></i><em data-t="pin">🚕</em></div>
+      <div class="bar"><i data-t="fill"></i><em data-t="pin">${icon}</em></div>
       <div class="stats"><div><small data-t="kmL"></small><b data-t="km"></b> km</div><div><small data-t="fareL"></small><b class="meter" data-t="fare"></b></div><div class="free" data-t="free"></div></div>
       <div class="wps" data-t="wps"></div></div>`;
   parent.appendChild(el);
@@ -71,11 +73,12 @@ export function createTripOverlay(parent = document.body) {
   let wps = [], hideT = 0;
   return {
     el,
-    show({ title, from, to, waypoints, en }) {
+    show({ title, from, to, waypoints, en, fareL = '', free = '' }) {
+      const o = { fareL, free };
       clearTimeout(hideT);
       wps = waypoints || [];
-      set('chip', en ? 'TAXI' : '택시'); set('title', title); set('from', from); set('to', to);
-      set('kmL', en ? 'Left' : '남은 거리'); set('fareL', en ? 'Meter' : '미터 요금'); set('free', en ? 'Free today · 0 bum' : '오늘은 무료 · 0 bum');
+      set('chip', en ? chip.en : chip.ko); set('title', title); set('from', from); set('to', to);
+      set('kmL', en ? 'Left' : '남은 거리'); set('fareL', o.fareL || (en ? 'Meter' : '미터 요금')); set('free', o.free || (en ? 'Free today · 0 bum' : '오늘은 무료 · 0 bum'));
       const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
       set('wps', wps.map((w, i) => `<span class="wp" data-i="${i}">${esc(en ? w.en : w.ko)}</span>`).join(''), true);
       for (const k of ['fill', 'pin']) last[k] = null;
