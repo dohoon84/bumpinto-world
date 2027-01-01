@@ -624,7 +624,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     }
     // 탑승 안내
     let html = '';
-    if (!rs) {
+    if (!rs && canBoard()) {
       const b = boardableHere();
       const p = pl().position, mob = document.body.classList.contains('mobile');
       if (b) html = '🚌 <b>5400</b> ' + (b === 'out' ? L('인천공항행', 'to Incheon Airport') : L('정자역행', 'to Jeongja')) + ' — ' + (mob ? L('<b>버스 타기</b>', 'tap <b>Board</b>') : L('<b>E</b> 탑승', 'press <b>E</b> to board'));
