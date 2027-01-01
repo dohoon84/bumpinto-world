@@ -484,6 +484,19 @@ export function createBroZone({ scene }) {
     },
     clampCamera(camPos, playerPos) {
       if (!this.insideTerminal(playerPos.x, playerPos.z)) {
+        // 출구·게이트 밖으로 나갔을 때 카메라가 터미널 벽 안에 남지 않게 한다
+        if (Math.abs(playerPos.x - O.x) < 14.6) {
+          let boundary = null;
+          if (playerPos.z <= O.z - 32 && playerPos.z > O.z - 50 && camPos.z > O.z - 32.8) boundary = O.z - 32.8;
+          else if (playerPos.z >= O.z + 14 && playerPos.z < O.z + 38 && camPos.z < O.z + 14.8) boundary = O.z + 14.8;
+          if (boundary !== null) {
+            const t = Math.max(0.15, Math.min(1, (boundary - playerPos.z) / (camPos.z - playerPos.z)));
+            const eye = playerPos.y + 1.6;
+            camPos.x = playerPos.x + (camPos.x - playerPos.x) * t;
+            camPos.z = playerPos.z + (camPos.z - playerPos.z) * t;
+            camPos.y = eye + (camPos.y - eye) * t;
+          }
+        }
         // 출구 캐노피를 가로지르는 카메라만 캐노피 아래로 내린다
         const eyeY = playerPos.y + 1.6;
         if (eyeY < 3.7 && camPos.y > 3.35) {
