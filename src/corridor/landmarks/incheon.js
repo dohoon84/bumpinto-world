@@ -443,6 +443,24 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
       }
       camPos.y = Math.max(Y3 + 0.9, Math.min(Y3 + 1.85, camPos.y));
     },
+    // [incheon-cabin] 앉으면 창가 좌석에서 창밖을 크게 보는 1인칭에 가까운 시점. 내 아바타는 숨긴다
+    seatCamera(camera, player) {
+      const on = !!player?.userData?.cabinSit && !!cabin && !!cabin.seat;
+      if (player) {
+        if (on && player.visible) { player.visible = false; player.userData.cabinHidden = true; }
+        else if (!on && player.userData.cabinHidden) { player.visible = true; player.userData.cabinHidden = false; }
+      }
+      if (!on) return false;
+      const seat = cabin.seat;
+      const side = seat.letter === 'C' || seat.letter === 'D' ? 1 : -1;
+      const g = DEP_GATES.find((o) => o.gate === cabinGate) || DEP_GATES[0];
+      const ax = cabinAxis(g.x);
+      player.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+      // 좌석 눈높이, 창 쪽으로 조금 나가서 창과 그 옆 창들이 크게 보이게
+      camera.position.set(T.x + seat.x + side * 0.05, Y3 + 1.28, T.z + seat.z + 0.12);
+      camera.lookAt(T.x + ax + side * (CABIN.halfW + 0.6), Y3 + 1.02, T.z + seat.z - 0.55);
+      return true;
+    },
     loadCabin: () => {
       const pass = readPass();
       const gate = pass ? DEP_GATES.find((g) => g.gate === pass.gate) : null;

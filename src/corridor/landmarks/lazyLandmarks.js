@@ -170,6 +170,7 @@ export function wrapLandmark(meta) {
     get cabin() { return impl?.cabin; }, // [incheon-cabin]
     loadCabin: () => impl?.loadCabin?.() ?? null, // [incheon-cabin]
     clampCabinCamera: (...a) => impl?.clampCabinCamera?.(...a), // [incheon-cabin]
+    seatCamera: (...a) => impl?.seatCamera?.(...a) ?? false, // [incheon-cabin]
     get city() { return impl?.city; },
     get library() { return impl?.library; },
     get root() { return impl?.root; },

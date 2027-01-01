@@ -3340,6 +3340,7 @@ function frameBody() {
     corridor?.incheon?.clampCabinCamera?.(camera.position, P); // [incheon-cabin] 기내 안에서는 카메라를 객실 안에 둔다
     underpass?.clampCamera(camera.position, P); // [depot-underpass] 덮인 터널 안이면 카메라를 터널 부피 안에 가둠
     camera.lookAt(P.x - bx * aim * cp, eye - aim * sp, P.z - bz * aim * cp); // [terrain] 시선 기준 높이는 P.y + 1.6
+    if (corridor?.incheon?.seatCamera?.(camera, player)) nameTag.hidden = true; // [incheon-cabin] 앉은 동안 창밖 시점, 이름표 숨김
     sun.target.position.copy(P);
   } else {
     const usePlayerCenter = (region.id === 'starbase' && joined && st.x === 0 && st.z === 0) || (corridor && joined && !corridor.inLive(P.x, P.z)); // [corridor] 코리더에선 내 위치 중심
