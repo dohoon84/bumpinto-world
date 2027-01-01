@@ -231,9 +231,10 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
   root.add(stopBoard.group, stopAlight.group, stop9A.group);
   // 터미널의 노란 '9A 공항버스 승차장' 표지(로컬 [-36, 101], 높이 3.0, 5×2.5)에 붙이는 5400 노선·시간표 보조판.
   //   터미널 파일은 읽지 않고 좌표만 쓴다. 터미널이 있을 때만 보이고, 그때는 따로 선 5400 기둥(stop9A)을 숨긴다.
-  const aux9A = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.5), new THREE.MeshLambertMaterial({ map: drawSign('t1'), side: THREE.DoubleSide }));
+  const aux9A = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.92), new THREE.MeshLambertMaterial({ map: drawSign('t1'), side: THREE.DoubleSide }));
   aux9A.name = 'airportBus9AAux';
-  aux9A.position.set(A9.x, A9.y + 0.82, -9119.5 + 101 + 0.05);
+  // 노란 9A 표지(y 1.80~4.30, z -9018.5) 바로 아래 사람 눈높이(중심 y 1.32, 바닥에서 0.86m 위)에 붙인다.
+  aux9A.position.set(A9.x, A9.y + 1.27, -9119.5 + 101 + 0.06);
   aux9A.visible = false;
   root.add(aux9A);
 
