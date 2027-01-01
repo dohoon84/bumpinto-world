@@ -789,6 +789,18 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
       state: () => ({ clock: +clock.toFixed(1), phase: phaseOf(clock).ph, nextIn: +nextIn(clock).toFixed(1), ride: rs ? { dir: rs.dir, stage: rs.stage, s: +rs.s.toFixed(1), wt: +rs.wt.toFixed(2), T: rs.T, bell: rs.bell, fare: rs.fare } : null, bus: bus ? { x: +bus.position.x.toFixed(1), y: +bus.position.y.toFixed(2), z: +bus.position.z.toFixed(1), visible: bus.visible } : null, player: [pl().position.x, pl().position.y, pl().position.z].map((v) => +v.toFixed(1)), stats, canBoard: canBoard() }),
       setClock(t) { clock = t; },
       board, ff(sec) { for (let t = 0; t < sec && rs; t += 0.05) updateRide(0.05); },
+      // 테스트용: 돌아오는 길의 정자 도착 구간을 실제 교통 그대로 이어서 본다.
+      startReturnArrive(s = 0) {
+        if (rs) return false;
+        prepare?.();
+        const m = ensureBus();
+        yaw0 = null; camState.init = false;
+        rs = { dir: 'ret', stage: 'arrive', s: Math.max(0, s), v: V_CITY, t: 0, fare: null, bell: false, wt: 0, T: 0, ann: new Set(), dwellT: 0, km: 0, holdMerge: false };
+        placeBus(retPath, rs.s, 1, 0);
+        m.rotation.y = Math.atan2(retPath.at(rs.s).dx, retPath.at(rs.s).dz);
+        seatPlayer();
+        return true;
+      },
       stops: { outStopS, retStopS, outLen: outPath.len, retLen: retPath.len },
       T1: T1_STOPS,
     },
