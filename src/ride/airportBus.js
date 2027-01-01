@@ -7,8 +7,8 @@
 //   요금: 화면에는 실제 11,200원, charge('bus.airport') 는 0원.
 //   기본 켜짐, ?incheonbus=0 이면 아무것도 만들지 않는다(예전 그대로). 기존 정자역 정류소·데이터는 읽기만 한다.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRideBus } from './cabin.js';
-import { disposeBus } from '../transit/busModel.js';
 import { createRideSound } from './sound.js';
 import { charge } from './fare.js';
 import { createTripOverlay, tripDuration } from './trip.js';
@@ -32,8 +32,10 @@ export const JEONGJA_STOPS = Object.freeze({
 //   dir = 버스가 달리는 방향: 서쪽(-x). 그래야 오른쪽 문(진행 방향 오른쪽 = 북쪽)이 터미널 쪽 인도를 향한다.
 export const T1_STOPS = Object.freeze({
   source: 'feat/incheon-airport-terminal@d03db4c',
-  departures3F: { x: -58202.5, z: -9024.5, y: 8.6, dir: [-1, 0], ko: '인천공항 T1 3층 출국장', en: 'Incheon Airport T1 3F Departures' },
-  boarding1F9A: { x: -58238.5, z: -9024.5, y: 0.05, dir: [-1, 0], ko: '인천공항 T1 1층 9A 승차장', en: 'Incheon Airport T1 1F Platform 9A' },
+  INCHEON_DROP_3F: { x: -58202.5, z: -9024.5, y: 8.6, dir: [-1, 0], ko: '인천공항 T1 3층 출국장', en: 'Incheon Airport T1 3F Departures' },
+  INCHEON_BUS_9A: { x: -58238.5, z: -9024.5, y: 0.05, dir: [-1, 0], ko: '인천공항 T1 1층 9A 승차장', en: 'Incheon Airport T1 1F Platform 9A' },
+  // 사람이 내리는 자리: 터미널 쪽 인도, 돛대 기둥(로컬 [0, 80])을 피한 자리. 출처: feat/incheon-airport-terminal@a48de92 INCHEON_SPAWN 로컬 [7, 87]
+  walkOff3F: { x: -58195.5, z: -9032.5, y: 8.6 },
   island: { x0: -58462.5, x1: -57942.5, z0: -9349.5, z1: -8909.5 }, // INCHEON_BOUNDS. 터미널이 이동 범위를 주면 이미 들어 있어 더하지 않는다.
 });
 
@@ -66,7 +68,6 @@ function mkPath(pts) {
   return { pts, cum, len, at };
 }
 const pairs = (flat) => { const o = []; for (let i = 0; i < flat.length; i += 2) o.push([flat[i], flat[i + 1]]); return o; };
-const bs0 = () => JEONGJA_STOPS.board, as0 = () => JEONGJA_STOPS.alight;
 // 중심선을 정류장(stop) 쪽 차로로 off 만큼 옮긴다
 function offsetToward(flat, i, stop, off) {
   const p = pairs(flat), a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
@@ -98,8 +99,6 @@ function canvasTex(w, h, draw) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-const TIMETABLE = ['04:28', '05:05', '05:40', '06:10', '06:40', '07:10', '07:40', '08:10', '08:45', '09:20', '09:55', '10:30', '11:05', '11:40', '12:15', '12:50', '13:25', '14:00', '14:35', '15:10', '15:45', '16:20', '16:55', '17:30', '18:05', '18:40', '19:05', '19:33'];
-
 function drawSign(kind) {
   // kind: 'board' 정자역 2번 출구(승차) · 'alight' 정자역 3번 출구 쪽(하차) · 't1' 공항 9A
   return canvasTex(1024, 512, (x, W, H) => {
@@ -122,19 +121,34 @@ function drawSign(kind) {
     x.fillStyle = '#0d1b3d'; x.fillRect(506, 16, 502, 56);
     x.fillStyle = '#fff'; x.font = 'bold 32px sans-serif'; x.fillText(kind === 't1' ? '5400 정자역 방면' : '5400 인천공항 방면 시간표', 757, 55);
     x.fillStyle = '#222'; x.font = 'bold 25px monospace';
-    const list = kind === 't1' ? ['수시 운행', '게임에서는', '몇 분마다', '버스가 와요'] : TIMETABLE;
-    if (kind === 't1') { x.font = 'bold 34px sans-serif'; list.forEach((s, i) => x.fillText(s, 757, 140 + i * 60)); }
-    else for (let i = 0; i < list.length; i++) { const col = Math.floor(i / 7), row = i % 7; x.fillText(list[i], 570 + col * 125, 112 + row * 48); }
-    x.fillStyle = '#666'; x.font = '18px sans-serif'; x.fillText(kind === 't1' ? '' : '정자역 출발 기준 · 2024년 자료 · 게임에서는 몇 분마다 와요', 757, 480);
+    x.fillStyle = '#222'; x.font = 'bold 34px sans-serif';
+    const route = kind === 't1' ? ['T1 1층 9A', '↓', '정자역 (3번 출구 쪽)'] : ['정자역 (2번 출구)', '↓ 수내역 · 서현역 · 고속도로', '인천공항 T1 3층'];
+    route.forEach((t, i) => x.fillText(t, 757, 125 + i * 50, 460));
+    x.fillStyle = '#0d1b3d'; x.fillRect(560, 270, 394, 3);
+    x.fillStyle = '#b12a22'; x.font = 'bold 46px sans-serif'; x.fillText('약 ' + Math.round(HEADWAY / 60) + '분마다 운행', 757, 330, 460);
+    x.fillStyle = '#222'; x.font = 'bold 38px sans-serif'; x.fillText('성인 ' + AIRPORT_FARE_WON.toLocaleString('en-US') + '원', 757, 390, 460);
+    x.fillStyle = '#666'; x.font = '24px sans-serif'; x.fillText('게임에서는 오늘은 무료', 757, 450, 460);
   });
 }
 
-function drawLed(text, sub) {
-  return canvasTex(512, 128, (x, W, H) => {
-    x.fillStyle = '#050505'; x.fillRect(0, 0, W, H);
-    x.fillStyle = '#ffb020'; x.font = 'bold 52px sans-serif'; x.textAlign = 'center'; x.fillText(text, W / 2, 60);
-    x.fillStyle = '#ffe6a0'; x.font = 'bold 36px sans-serif'; x.fillText(sub, W / 2, 110);
-  });
+function mergeByMaterial(group) {
+  const byMat = new Map();
+  for (const o of [...group.children]) {
+    if (!o.isMesh || Array.isArray(o.material)) continue;
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(o);
+  }
+  const made = [];
+  for (const [mat, list] of byMat) {
+    if (list.length < 2) continue;
+    const geos = list.map((o) => { o.updateMatrix(); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrix); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k); return g; });
+    const merged = mergeGeometries(geos);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat); group.add(m); made.push(m);
+    for (const o of list) group.remove(o);
+  }
+  return made;
 }
 
 function buildStop(kind, x, z, faceYaw, gy) {
@@ -144,24 +158,34 @@ function buildStop(kind, x, z, faceYaw, gy) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 4.4, 8), poleMat); pole.position.y = 2.2;
   const signMat = new THREE.MeshLambertMaterial({ map: drawSign(kind) });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), signMat); sign.position.set(0, 3.0, 0.08);
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), poleMat); back.position.set(0, 3.0, 0.05); back.rotation.y = Math.PI;
-  const ledCv = document.createElement('canvas');
-  const led = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.48), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-  led.position.set(0, 4.15, 0.08);
+  // 뒷면도 같은 표지를 보여 준다(양면)
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), signMat); back.position.set(0, 3.0, -0.08); back.rotation.y = Math.PI;
+  const ledCv = document.createElement('canvas'); ledCv.width = 512; ledCv.height = 128;
+  const ledTex = new THREE.CanvasTexture(ledCv); ledTex.colorSpace = THREE.SRGBColorSpace;
+  const ledMat = new THREE.MeshBasicMaterial({ map: ledTex });
+  const led = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.48), ledMat); led.position.set(0, 4.15, 0.08);
+  const ledRear = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.48), ledMat); ledRear.position.set(0, 4.15, -0.04); ledRear.rotation.y = Math.PI;
   const ledBack = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.56, 0.08), poleMat); ledBack.position.set(0, 4.15, 0.02);
-  // 한 메시로 합치기보다 표지·전광판을 각각 두되, 기둥과 뒷판은 같은 재질. draw 는 정류소당 약 4.
-  g.add(pole, back, sign, ledBack, led);
+  g.add(pole, back, sign, ledBack, led, ledRear);
+  mergeByMaterial(g); // 정류소당 draw 3 (기둥·표지·전광판)
   g.position.set(x, y, z); g.rotation.y = faceYaw;
   let lastKey = '';
   return {
-    group: g, led,
-    setLed(text, sub) { const k = text + '|' + sub; if (k === lastKey) return; lastKey = k; const old = led.material.map; led.material.map = drawLed(text, sub); led.material.needsUpdate = true; old?.dispose(); },
-    setVisible(v) { g.visible = v; },
+    group: g,
+    setLed(text, sub) {
+      const k = text + '|' + sub; if (k === lastKey) return; lastKey = k;
+      const x2 = ledCv.getContext('2d');
+      x2.fillStyle = '#050505'; x2.fillRect(0, 0, 512, 128);
+      x2.textAlign = 'center';
+      x2.fillStyle = '#ffb020'; x2.font = 'bold 52px sans-serif'; x2.fillText(text, 256, 60, 490);
+      x2.fillStyle = '#ffe6a0'; x2.font = 'bold 36px sans-serif'; x2.fillText(sub, 256, 110, 490);
+      ledTex.needsUpdate = true;
+    },
   };
 }
 
 // ---------- 본체 ----------
-export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, cam, ride = null, prepare = null, canBoard = () => true, params = null }) {
+export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride = null, prepare = null, canBoard = () => true, params = null }) {
   if (!incheonBusOn(params || location.search) || !corridor) return null;
   const pl = getPlayer;
   const gy = (x, z, ref = 0) => (terrain ? terrain.getGroundHeight(x, z, ref) : 0);
@@ -178,13 +202,13 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
   }
 
   // 경로
-  const outPath = mkPath(offsetToward(OUT_CENTER, OUT_STOP_I, bs0(), LANE));
-  const retPath = mkPath(offsetToward(RET_CENTER, RET_STOP_I, as0(), LANE));
+  const outPath = mkPath(offsetToward(OUT_CENTER, OUT_STOP_I, JEONGJA_STOPS.board, LANE));
+  const retPath = mkPath(offsetToward(RET_CENTER, RET_STOP_I, JEONGJA_STOPS.alight, LANE));
   const curbOf = (path, i, stop) => { const c = path.pts[i], dx = stop.x - c[0], dz = stop.z - c[1], d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; };
-  outPath.curb = curbOf(outPath, OUT_STOP_I, bs0());
-  retPath.curb = curbOf(retPath, RET_STOP_I, as0());
+  outPath.curb = curbOf(outPath, OUT_STOP_I, JEONGJA_STOPS.board);
+  retPath.curb = curbOf(retPath, RET_STOP_I, JEONGJA_STOPS.alight);
   const outStopS = outPath.cum[OUT_STOP_I], retStopS = retPath.cum[RET_STOP_I];
-  const D3 = T1_STOPS.departures3F, A9 = T1_STOPS.boarding1F9A;
+  const D3 = T1_STOPS.INCHEON_DROP_3F, A9 = T1_STOPS.INCHEON_BUS_9A;
   const airIn = mkPath(linePath({ x: D3.x - D3.dir[0] * AIR_APPROACH, z: D3.z - D3.dir[1] * AIR_APPROACH }, D3.dir, AIR_APPROACH));
   const airOut = mkPath(linePath(A9, A9.dir, AIR_LEAVE));
   // 공항 자리 좌표는 이미 바깥 차선이라 더 붙이지 않는다. 높이는 층 바닥(3층 8.6 · 1층 0.05).
@@ -193,12 +217,12 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
 
   const root = new THREE.Group(); root.name = 'airportBus'; scene.add(root);
 
-  // 정류소 표지: 기존 쉘터 옆 인도 쪽. 07051 은 도로 반대쪽(동쪽)을 보게, 07049 는 서쪽을 보게.
+  // 정류소 표지: 기존 쉘터 옆 인도 쪽. 양면이라 앞뒤에서 읽힌다.
   const bs = JEONGJA_STOPS.board, as = JEONGJA_STOPS.alight;
-  const stopBoard = buildStop('board', bs.x + 1.6, bs.z + 3.0, Math.PI, gy); // 도로 쪽(남쪽? 화면 기준) 대신 인도에서 읽히게 남쪽을 보게
+  const stopBoard = buildStop('board', bs.x + 1.6, bs.z + 3.0, Math.PI, gy);
   const stopAlight = buildStop('alight', as.x - 1.6, as.z + 3.0, Math.PI, gy);
   // 공항 9A 표지·시간표: 터미널 쪽(북쪽) 인도, 도로를 보게(+z 방향)
-  const stop9A = buildStop('t1', A9.x, A9.z - 9, 0, () => A9.y);
+  const stop9A = buildStop('t1', A9.x + 12, A9.z - 9, 0, () => A9.y);
   root.add(stopBoard.group, stopAlight.group, stop9A.group);
 
   // 임시 공항 바닥·도로: 터미널(feat/incheon-airport-terminal)이 develop 에 들어오기 전까지만 보인다.
@@ -222,10 +246,24 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
     if (bus) return bus;
     bus = createRideBus('5400', 'airport', '인천공항');
     bus.name = 'airportBus5400';
+    // 실내 좌석·손잡이를 재질별로 합쳐 draw call 을 줄인다(이 공항버스만)
+    const cabin = bus.getObjectByName('rideCabin');
+    if (cabin) {
+      const before = cabin.children.filter((o) => o.isMesh).map((o) => o.geometry);
+      const made = mergeByMaterial(cabin);
+      const own = bus.userData.own;
+      if (own && made.length) {
+        const used = new Set(); bus.traverse((o) => { if (o.isMesh) used.add(o.geometry); });
+        for (const g of new Set(before)) if (!used.has(g)) g.dispose();
+        own.geos = own.geos.filter((g) => used.has(g));
+        for (const m of made) own.geos.push(m.geometry);
+      }
+    }
     root.add(bus);
     return bus;
   };
-  const dropBus = () => { if (!bus) return; bus.parent?.remove(bus); bus.userData.releaseLights?.(); disposeBus(bus); bus = null; };
+  // 하차 뒤에는 숨겨 두고 다음 운행에 다시 쓴다(버스 메시는 하나만)
+  const dropBus = () => { if (bus) bus.visible = false; };
 
   // ---------- 운행 시계 ----------
   let clock = 0;
@@ -250,7 +288,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
   const toast = (m, sec = 3.5) => { toastEl.textContent = m; toastEl.hidden = false; toastT = sec; };
   const caption = (m, sec = 7) => { capEl.innerHTML = '<span class="ic">📢</span>' + esc(m); capEl.hidden = false; capT = sec; };
   const style = document.createElement('style');
-  style.textContent = '#airport-bus-prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.9);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;pointer-events:none;white-space:nowrap}#airport-bus-prompt b{color:#f4c430}.airport-bus-card .num{background:#111418 !important;color:#f4c430 !important}';
+  style.textContent = '#airport-bus-prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.9);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;pointer-events:none;white-space:nowrap}#airport-bus-prompt b{color:#f4c430}.airport-bus-card .num{background:#111418 !important;color:#f4c430 !important}#airport-bus-card .tx b{white-space:nowrap}#airport-bus-card{max-width:min(420px,92vw)}@media(max-height:480px){#airport-bus-prompt{bottom:64px;padding:5px 10px;font-size:12px}}';
   document.head.appendChild(style);
 
   const STOPS_OUT = [
@@ -264,16 +302,19 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
   // 진행 단계 → 다음 정류장 인덱스
   function nextStopIdx(r) {
     const n = stopsOf(r.dir).length;
-    if (r.stage === 'lead') return r.dir === 'out' ? 1 : 1;
+    if (r.stage === 'lead') return 1;
     if (r.stage === 'warp') { const p = warpP(r); if (r.dir === 'out') return p < 0.3 ? 1 : p < 0.55 ? 2 : p < 0.8 ? 3 : 4; return p < 0.5 ? 1 : 2; }
     return n - 1;
   }
   const warpP = (r) => (r.stage === 'warp' ? clamp(r.wt / r.T, 0, 1) : r.stage === 'arrive' || r.stage === 'dwellEnd' ? 1 : 0);
 
-  let mapOpen = false;
+  let mapOpen = false, mapKey = '';
   function renderMap() {
     if (!rs) { mapEl.hidden = true; mapOpen = false; return; }
     const en = isEn(), list = stopsOf(rs.dir), nx = nextStopIdx(rs);
+    const key = rs.dir + '|' + nx + '|' + en;
+    if (key === mapKey && !mapEl.hidden) return;
+    mapKey = key;
     const rows = list.map((s, i) => {
       const cls = [i < nx ? 'past' : '', i === nx ? 'next' : '', i === 0 ? 'first' : '', i === list.length - 1 ? 'last' : ''].filter(Boolean).join(' ');
       const tag = i === nx ? '<em>' + (en ? 'Next' : '다음') + '</em>' : i === list.length - 1 ? '<em class="t">' + (en ? 'Terminus' : '종점') + '</em>' : '';
@@ -288,7 +329,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
   let cardHtml = '';
   function renderCard() {
     let html = '';
-    if (rs && rs.stage !== 'boarding') {
+    if (rs) {
       const en = isEn(), list = stopsOf(rs.dir), nx = Math.min(nextStopIdx(rs), list.length - 1);
       const dir = rs.dir === 'out' ? (en ? 'toward Incheon Airport T1' : '인천공항 T1 방면') : (en ? 'toward Jeongja Stn.' : '정자역 방면');
       html = '<button type="button" class="num" data-ab="map" title="' + (en ? 'Route map' : '노선도') + '">5400</button>'
@@ -320,7 +361,6 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
     pl().position.copy(bus.localToWorld(tmpV.copy(seat.local)));
     pl().rotation.y = bus.rotation.y;
   }
-  const pathOf = (r) => (r.stage === 'arrive' || r.stage === 'dwellEnd' ? (r.dir === 'out' ? airIn : retPath) : (r.dir === 'out' ? outPath : airOut));
 
   // ---------- 대기 버스 (플레이어가 타기 전) ----------
   // 정자 07051: 주기마다 다가와 서고 떠난다. 공항 9A: 같은 주기로 서 있다가 떠난다.
@@ -350,28 +390,35 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
 
   const idleDwellAt = (which) => { if (rs) return false; const { ph } = phaseOf(clock); if (ph !== 'dwell') return false; const p = pl().position; return which === 'jz' ? Math.hypot(p.x - bs.x, p.z - bs.z) < 420 : Math.hypot(p.x - A9.x, p.z - A9.z) < 420; };
   function boardableHere() {
-    if (rs || ride?.active) return null;
-    const p = pl().position;
-    if (idleDwellAt('jz') && bus?.visible) { const q = bus.position; if (Math.hypot(q.x - p.x, q.z - p.z) < BOARD_R) return 'out'; }
-    if (idleDwellAt('t1') && bus?.visible) { const q = bus.position; if (Math.hypot(q.x - p.x, q.z - p.z) < BOARD_R) return 'ret'; }
+    if (rs || ride?.active || !bus?.visible) return null;
+    const { ph, u } = phaseOf(clock);
+    if (ph !== 'dwell' || (u - APPROACH_T) / DWELL > 0.8) return null; // 떠나는 중인 버스는 못 탄다
+    const p = pl().position, q = bus.position;
+    if (Math.abs(p.y - q.y) > 4) return null; // 공항 1층 ↔ 3층
+    if (Math.hypot(q.x - p.x, q.z - p.z) > BOARD_R) return null;
+    if (idleDwellAt('jz')) return 'out';
+    if (idleDwellAt('t1')) return 'ret';
     return null;
   }
 
   // ---------- 탑승 ----------
   let busy = false;
   async function board(dir) {
-    if (busy || rs || !canBoard()) { stats.deny = { busy, rs: !!rs, can: canBoard() }; return false; }
+    if (busy || rs || !canBoard() || ride?.active) return false;
     busy = true;
     sound.prepareBus?.();
     const res = await charge({ code: 'bus.airport', mode: 'bus', meta: { route: '5400', dir, shownWon: AIRPORT_FARE_WON } });
-    busy = false; stats.charges.push(res);
+    busy = false; stats.charges.push(res); if (stats.charges.length > 20) stats.charges.shift();
     if (!res.ok) { toast(L('결제하지 못해 타지 못했어요', 'Payment failed')); return false; }
+    if (ride?.active) return false;
     prepare?.();
     const m = ensureBus();
+    yaw0 = null; camState.init = false;
     const s0 = dir === 'out' ? outStopS : 0;
     rs = { dir, stage: 'lead', s: s0, v: 0, t: 0, fare: res, bell: false, wt: 0, T: 0, ann: new Set(), dwellT: 0, km: 0 };
     m.rotation.y = dir === 'out' ? Math.atan2(outPath.at(s0).dx, outPath.at(s0).dz) : Math.atan2(A9.dir[0], A9.dir[1]);
     stats.boards++;
+    if (dir === 'out') { try { Promise.resolve(corridor.ensureNear?.(D3.x, D3.z, { urgent: true })).catch(() => {}); } catch { /* 터미널이 아직 없어도 임시 도로로 도착 */ } }
     sound.sfx?.('card-tap-v2');
     toast(dir === 'out'
       ? L('🚌 공항버스 5400 탑승 · 인천공항 T1 방면 — 요금 ' + won(AIRPORT_FARE_WON) + ' (오늘은 무료)', '🚌 Boarded airport bus 5400 to Incheon Airport T1 — fare ' + won(AIRPORT_FARE_WON) + ' (free today)')
@@ -403,13 +450,8 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
   function announceOnce(r, key, ko, en) { if (r.ann.has(key)) return; r.ann.add(key); const t = L(ko, en); sound.announce?.(t, isEn()); caption(t); }
 
   function endRide(r) {
-    // 하차: 문 쪽(오른쪽) 길가
-    const m = bus, q = m.position;
-    const hd = m.rotation.y, rx = Math.cos(hd), rz = -Math.sin(hd); // 오른쪽 = (cos hd, -sin hd)? 확인 필요
-    let x, z;
-    if (r.dir === 'out') { x = D3.x; z = D3.z - 15; } // 3층 터미널 쪽 인도 (도착 자리 INCHEON_SPAWN 로컬 [0, 80] 근처)
-    else { x = as.x; z = as.z; }
-    const sp = corridor.freeSpot ? corridor.freeSpot(x, z) : { x, z };
+    // 하차: 터미널 쪽 인도(나갈 때) · 정자역 3번 출구 쪽 정류소(돌아올 때)
+    const sp = r.dir === 'out' ? { x: T1_STOPS.walkOff3F.x, z: T1_STOPS.walkOff3F.z } : corridor.freeSpot ? corridor.freeSpot(as.x, as.z) : { x: as.x, z: as.z };
     rs = null;
     overlay?.hide();
     sound.stopBus?.();
@@ -424,7 +466,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
   }
 
   // 속도: 목표까지 부드럽게
-  function drive(r, dt, path, targetS, vmax, stopAt) {
+  function drive(r, dt, targetS, vmax) {
     const remain = targetS - r.s;
     const want = remain < 45 ? Math.max(2.5, vmax * remain / 45) : vmax;
     r.v += clamp(want - r.v, -8 * dt, 4 * dt);
@@ -437,7 +479,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
     r.t += dt;
     if (r.stage === 'lead') {
       const path = r.dir === 'out' ? outPath : airOut;
-      const done = drive(r, dt, path, path.len, r.dir === 'out' ? V_CITY : V_AIR, true);
+      const done = drive(r, dt, path.len, r.dir === 'out' ? V_CITY : V_AIR);
       const pull = r.dir === 'out' ? Math.max(0, 1.2 - (r.s - outStopS) / 25) : 1.0;
       placeBus(path, r.s, dt, pull);
       sound.busEngine?.(r.v, false);
@@ -454,7 +496,6 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
         if (p > 0.5) announceOnce(r, 'seo', '다음 정류장은 서현역입니다.', 'Next stop, Seohyeon Station.');
         if (p > 0.78) announceOnce(r, 't1', '다음 정류장은 인천공항 제1여객터미널입니다.', 'Next stop, Incheon International Airport Terminal 1.');
       } else if (p > 0.6) announceOnce(r, 'jz', '다음 정류장은 정자역입니다.', 'Next stop, Jeongja Station.');
-      if (mapOpen) renderMap();
       if (p >= 1) {
         overlay?.hide();
         r.stage = 'arrive'; r.s = 0; r.v = r.dir === 'out' ? V_AIR : V_CITY;
@@ -469,7 +510,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
       const target = r.dir === 'out' ? path.len : retStopS;
       if (r.dir === 'ret' && target - r.s < 160) announceOnce(r, 'jz2', '이번 정류장은 정자역입니다. 내리실 문은 오른쪽입니다.', 'This stop is Jeongja Station.');
       if (r.dir === 'out' && target - r.s < 120) announceOnce(r, 't1b', '이번 정류장은 인천공항 제1여객터미널 3층 출국장입니다.', 'This stop is Incheon Airport Terminal 1, 3F Departures.');
-      const done = drive(r, dt, path, target, r.dir === 'out' ? V_AIR : V_CITY, true);
+      const done = drive(r, dt, target, r.dir === 'out' ? V_AIR : V_CITY);
       const pull = clamp(1 - (target - r.s) / 40, 0, 1) * 1.2;
       placeBus(path, r.s, dt, pull);
       sound.busEngine?.(r.v, false);
@@ -486,16 +527,16 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
 
   // ---------- 카메라 ----------
   const camState = { init: false, pos: new THREE.Vector3() };
-  let yaw0 = null, pitch0 = 0, camMode = '3p';
-  const tmp2 = new THREE.Vector3();
+  let yaw0 = null, camMode = '3p';
   function updateCamera(cameraObj, dt) {
     if (!rs || cam.mode !== 'follow') { camState.init = false; return false; }
     if (!bus || rs.stage === 'warp') {
-      // 이동 중 화면이 덮고 있는 동안은 버스 위 상공에 둔다
-      camState.init = false; return true;
+      camState.init = false;
+      if (bus) { cameraObj.position.set(bus.position.x, bus.position.y + 6, bus.position.z + 12); cameraObj.lookAt(bus.position); }
+      return true;
     }
     const m = bus, hd = m.rotation.y;
-    if (yaw0 == null) { yaw0 = cam.yaw; pitch0 = cam.pitch; }
+    if (yaw0 == null) yaw0 = cam.yaw;
     const off = cam.yaw - yaw0;
     pl().visible = camMode === '3p';
     if (camMode === '1p') {
@@ -529,7 +570,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
       return true;
     }
     const b = boardableHere();
-    if (b) { board(b); return true; }
+    if (b && canBoard()) { board(b); return true; }
     // 정류소 근처인데 버스가 아직이면 안내만(키는 다른 기능에 양보)
     return false;
   }
@@ -537,8 +578,16 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
   // ---------- 매 프레임 ----------
   let ledAcc = 1, promptHtml = '';
   function update(dt) {
-    if (tempAirport.visible && corridor.incheon) tempAirport.visible = false; // 터미널이 붙으면 임시 모양 숨김
     clock += dt;
+    // 멀리 있는 공항·정류소는 그리지 않는다. 터미널이 실제로 지어지면 임시 공항 모양은 숨긴다.
+    {
+      const p = pl().position;
+      const air = Math.hypot(p.x - D3.x, p.z - D3.z) < 1200;
+      tempAirport.visible = air && !corridor.incheon?.ready;
+      stop9A.group.visible = air;
+      stopBoard.group.visible = Math.hypot(p.x - bs.x, p.z - bs.z) < 500;
+      stopAlight.group.visible = Math.hypot(p.x - as.x, p.z - as.z) < 500;
+    }
     if (toastT > 0 && (toastT -= dt) <= 0) toastEl.hidden = true;
     if (capT > 0 && (capT -= dt) <= 0) capEl.hidden = true;
     if (rs) updateRide(dt); else updateIdleBus();
@@ -568,8 +617,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, camera, c
 
   function forceAlight() {
     if (!rs) return;
-    const r = rs; rs = null; overlay?.hide(true); sound.stopBus?.(); dropBus(); pl().visible = true; mapOpen = false; mapEl.hidden = true;
-    void r;
+    rs = null; overlay?.hide(true); sound.stopBus?.(); dropBus(); pl().visible = true; mapOpen = false; mapEl.hidden = true;
   }
 
   return {
