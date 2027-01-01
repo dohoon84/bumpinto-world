@@ -2546,6 +2546,14 @@ if (ride) { ride.setOverlay(overlay); remotes.rideHook = (p, dt) => ride.remoteH
 // [incheon-bus] 공항버스 5400: 정자역 07051 정류소 ↔ 인천공항 T1. 기존 ride 의 active·탑승 가능·카메라를 감싸서 게임 쪽 분기는 그대로 둔다.
 const airportBus = corridor && params.get('ride') !== '0' ? mountAirportBus({
   scene, corridor, terrain, getPlayer: () => player, cam, ride, params,
+  // [incheon-bus] 앞차 따라가기: 정자 라이브 택시·버스·일반 차량 (택시가 쓰는 것과 같은 목록, 읽기만)
+  obstacles: (x, z, R) => {
+    const out = [];
+    for (const v of taxis?.list || []) { const q = v.mesh.position; if (Math.abs(q.x - x) > R || Math.abs(q.z - z) > R) continue; const [sx, sz, dx, dz] = taxis._sample(v, v.s); out.push({ x: sx, z: sz, dx, dz, t: v }); }
+    for (const b of transit?.source?.vehicles?.() || []) if (Math.abs(b.x - x) < R && Math.abs(b.z - z) < R) out.push({ x: b.x, z: b.z, dx: Math.sin(b.heading ?? 0), dz: Math.cos(b.heading ?? 0), bus: true });
+    for (const o of jzTraffic?.obstacles(x, z, R) || []) out.push(o);
+    return out;
+  },
   prepare: () => { if (bikes.riding) dismountBike(); if (adminBike?.riding) adminBike.dismount(); dismountGiftRides(); standUpFromSeat(); wakeFromAfk(); myEmote = ''; myEmoteUntil = 0; renderEmoteBar(); },
   canBoard: () => joined && !board.open && !trucks?.current,
 }) : null;

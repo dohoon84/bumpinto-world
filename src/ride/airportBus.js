@@ -185,7 +185,7 @@ function buildStop(kind, x, z, faceYaw, gy) {
 }
 
 // ---------- 본체 ----------
-export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride = null, prepare = null, canBoard = () => true, params = null }) {
+export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride = null, prepare = null, canBoard = () => true, params = null, obstacles = null }) {
   if (!incheonBusOn(params || location.search) || !corridor) return null;
   const pl = getPlayer;
   const gy = (x, z, ref = 0) => (terrain ? terrain.getGroundHeight(x, z, ref) : 0);
@@ -207,6 +207,11 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
   const curbOf = (path, i, stop) => { const c = path.pts[i], dx = stop.x - c[0], dz = stop.z - c[1], d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; };
   outPath.curb = curbOf(outPath, OUT_STOP_I, JEONGJA_STOPS.board);
   retPath.curb = curbOf(retPath, RET_STOP_I, JEONGJA_STOPS.alight);
+  // 달릴 때는 다른 버스와 같은 차선(차도 중심에서 오른쪽 1.7m, busSource LANE_OFF). 정류소에서는 지금처럼 길가 쪽(LANE + 1.2)에 선다.
+  const LANE_DRIVE = 1.7;
+  outPath.drive = mkPath(offsetToward(OUT_CENTER, OUT_STOP_I, JEONGJA_STOPS.board, LANE_DRIVE));
+  retPath.drive = mkPath(offsetToward(RET_CENTER, RET_STOP_I, JEONGJA_STOPS.alight, LANE_DRIVE));
+  outPath.city = true; retPath.city = true;
   const outStopS = outPath.cum[OUT_STOP_I], retStopS = retPath.cum[RET_STOP_I];
   const D3 = T1_STOPS.INCHEON_DROP_3F, A9 = T1_STOPS.INCHEON_BUS_9A;
   const airIn = mkPath(linePath({ x: D3.x - D3.dir[0] * AIR_APPROACH, z: D3.z - D3.dir[1] * AIR_APPROACH }, D3.dir, AIR_APPROACH));
@@ -376,11 +381,20 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
 
   // ---------- 버스 위치 ----------
   const tmpV = new THREE.Vector3();
-  function placeBus(path, s, dt, pullOver = 0) {
+  // curb: 0 = 주행 차선, 1 = 길가 정차 자리 (공항 길은 예전처럼 curb 벡터로 민다)
+  function placeBus(path, s, dt, curb = 0) {
     const m = ensureBus();
-    const q = path.at(s);
-    const cb = path.curb || [0, 0];
-    const x = q.x + cb[0] * pullOver, z = q.z + cb[1] * pullOver;
+    let q = path.at(s), x, z;
+    if (path.city) {
+      const l = path.drive.at(s), e = path.at(s);
+      x = l.x + (e.x - l.x) * curb + (path.curb?.[0] || 0) * 1.2 * curb;
+      z = l.z + (e.z - l.z) * curb + (path.curb?.[1] || 0) * 1.2 * curb;
+      q = l;
+    } else {
+      q = path.at(s);
+      const cb = path.curb || [0, 0];
+      x = q.x + cb[0] * curb; z = q.z + cb[1] * curb;
+    }
     const y = (path.floorY ?? vy(x, z, m.position.y || 0)) + 0.08;
     const hd = Math.atan2(q.dx, q.dz);
     m.position.set(x, y, z);
@@ -397,6 +411,57 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     pl().rotation.y = bus.rotation.y;
   }
 
+  // ---------- 다른 차와 거리 두기 (택시 _step 의 앞차 판정과 같은 방식) ----------
+  const BUS_HALF = 6, GAP = 3, LOOK = 45, LAT = 2.6;
+  const idleLeave = { ok: false };
+  const others = (x, z) => { try { return obstacles?.(x, z, 90) || []; } catch { return []; } };
+  function curbPose(path, s, curb) {
+    const l = path.drive.at(s), e = path.at(s);
+    return { x: l.x + (e.x - l.x) * curb + (path.curb?.[0] || 0) * 1.2 * curb, z: l.z + (e.z - l.z) * curb + (path.curb?.[1] || 0) * 1.2 * curb, dx: l.dx, dz: l.dz };
+  }
+  // 경로 위 s 구간의 주행 차선이 비었는지 (같은 방향 차만)
+  function laneClear(path, s0, s1, ref) {
+    const a = path.drive.at(s0), b = path.drive.at(s1);
+    const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    for (const o of others(mx, mz)) {
+      const dx = o.dx ?? 0, dz = o.dz ?? 0;
+      if (dx * ref.dx + dz * ref.dz < 0.3) continue;
+      for (let s = s0; s <= s1; s += 3) {
+        const q = path.drive.at(s);
+        const rx = o.x - q.x, rz = o.z - q.z;
+        const lat = Math.abs(rx * -q.dz + rz * q.dx);
+        const along = rx * q.dx + rz * q.dz;
+        if (lat < LAT + 0.6 && Math.abs(along) < BUS_HALF + (o.bus ? 6 : 2.6)) return false;
+      }
+    }
+    return true;
+  }
+  // 앞차까지 간격으로 이번 프레임에 갈 수 있는 거리
+  function followLimit(path, s, curb, v, dt) {
+    if (!path.city || !obstacles) return Infinity;
+    const me = curbPose(path, s, curb);
+    const lane = path.drive.at(s);
+    let gap = Infinity;
+    for (const o of others(me.x, me.z)) {
+      const dx = o.dx ?? 0, dz = o.dz ?? 0;
+      if (dx * me.dx + dz * me.dz < 0.3) continue;
+      const rx = o.x - me.x, rz = o.z - me.z;
+      const ahead = rx * me.dx + rz * me.dz;
+      if (ahead <= 0 || ahead > LOOK + 12) continue;
+      // 내 자리와 주행 차선 둘 다 기준으로 옆으로 가까운 차 = 같은 차선이거나 합류하는 옆 차
+      const latMe = Math.abs(rx * -me.dz + rz * me.dx);
+      const lx = o.x - lane.x, lz = o.z - lane.z;
+      const latLane = Math.abs(lx * -lane.dz + lz * lane.dx);
+      if (Math.min(latMe, latLane) > LAT) continue;
+      const half = o.bus ? 6 : 2.4;
+      gap = Math.min(gap, ahead - half - BUS_HALF - GAP);
+    }
+    if (gap === Infinity) return Infinity;
+    if (gap <= 0.2) return 0;
+    const vAllow = Math.sqrt(2 * 3.0 * gap);
+    return Math.max(0, Math.min(vAllow, gap / Math.max(dt, 1e-3)));
+  }
+
   // ---------- 대기 버스 (플레이어가 타기 전) ----------
   // 정자 07051: 주기마다 다가와 서고 떠난다. 공항 9A: 같은 주기로 서 있다가 떠난다.
   function updateIdleBus() {
@@ -409,8 +474,18 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     if (ph === 'gone') { if (bus) bus.visible = false; return; }
     if (nearJz) {
       let s, pull = 0;
-      if (ph === 'approach') { const k = u / APPROACH_T; s = outStopS - 170 * (1 - k) * (1 - k) - 0; pull = 1.2 * k; }
-      else { const k = (u - APPROACH_T) / DWELL; s = outStopS + (k > 0.8 ? (k - 0.8) / 0.2 * 30 : 0); pull = k > 0.8 ? 1.2 * (1 - (k - 0.8) / 0.2) : 1.2; }
+      if (ph === 'approach') { const k = u / APPROACH_T; s = outStopS - 170 * (1 - k) * (1 - k); pull = k * k; }
+      else {
+        const k = (u - APPROACH_T) / DWELL;
+        if (k > 0.8 && !idleLeave.ok) {
+          // 떠날 때 주행 차선 옆·앞이 비어야 합류한다. 막혀 있으면 정차 자리에서 기다린다.
+          const probe = curbPose(outPath, outStopS, 0);
+          idleLeave.ok = laneClear(outPath, outStopS - 4, outStopS + 34, probe);
+        }
+        if (k > 0.8 && idleLeave.ok) { const kk = (k - 0.8) / 0.2; s = outStopS + kk * 30; pull = 1 - kk; }
+        else { s = outStopS; pull = 1; }
+      }
+      if (ph === 'approach') idleLeave.ok = false;
       const m = placeBus(outPath, s, 1, pull); m.rotation.y = Math.atan2(outPath.at(s).dx, outPath.at(s).dz);
     } else {
       // 9A: 도착해 서 있음
@@ -450,7 +525,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     const m = ensureBus();
     yaw0 = null; camState.init = false;
     const s0 = dir === 'out' ? outStopS : 0;
-    rs = { dir, stage: 'lead', s: s0, v: 0, t: 0, fare: res, bell: false, wt: 0, T: 0, ann: new Set(), dwellT: 0, km: 0 };
+    rs = { dir, stage: 'lead', s: s0, v: 0, t: 0, fare: res, bell: false, wt: 0, T: 0, ann: new Set(), dwellT: 0, km: 0, holdMerge: dir === 'out' };
     m.rotation.y = dir === 'out' ? Math.atan2(outPath.at(s0).dx, outPath.at(s0).dz) : Math.atan2(A9.dir[0], A9.dir[1]);
     stats.boards++;
     if (dir === 'out') { try { Promise.resolve(corridor.ensureNear?.(D3.x, D3.z, { urgent: true })).catch(() => {}); } catch { /* 터미널이 아직 없어도 임시 도로로 도착 */ } }
@@ -501,11 +576,22 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
   }
 
   // 속도: 목표까지 부드럽게
-  function drive(r, dt, targetS, vmax) {
+  function drive(r, dt, targetS, vmax, path = null, curb = 0) {
     const remain = targetS - r.s;
-    const want = remain < 45 ? Math.max(2.5, vmax * remain / 45) : vmax;
+    let want = remain < 45 ? Math.max(2.5, vmax * remain / 45) : vmax;
+    if (path?.city) {
+      const cap = followLimit(path, r.s, curb, r.v, dt);
+      if (cap < want) want = cap;
+      // 정류소에서 막 출발할 때: 주행 차선으로 합류할 자리가 비어야 움직인다
+      if (r.holdMerge) {
+        if (laneClear(path, r.s - 2, r.s + 36, curbPose(path, r.s, 0)) && cap > 0.5) r.holdMerge = false;
+        else want = 0;
+      }
+    }
     r.v += clamp(want - r.v, -8 * dt, 4 * dt);
-    r.s = Math.min(targetS, r.s + Math.max(0, r.v) * dt);
+    if (want === 0 && r.v < 0.4) r.v = 0;
+    const step = Math.max(0, r.v) * dt;
+    r.s = Math.min(targetS, r.s + step);
     return r.s >= targetS - 0.05;
   }
 
@@ -514,8 +600,8 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     r.t += dt;
     if (r.stage === 'lead') {
       const path = r.dir === 'out' ? outPath : airOut;
-      const done = drive(r, dt, path.len, r.dir === 'out' ? V_CITY : V_AIR);
-      const pull = r.dir === 'out' ? Math.max(0, 1.2 - (r.s - outStopS) / 25) : 1.0;
+      const pull = r.dir === 'out' ? 1 - clamp((r.s - outStopS) / 28, 0, 1) : 1.0;
+      const done = drive(r, dt, path.len, r.dir === 'out' ? V_CITY : V_AIR, path, pull);
       placeBus(path, r.s, dt, pull);
       sound.busEngine?.(r.v, false);
       seatPlayer();
@@ -545,8 +631,8 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
       const target = r.dir === 'out' ? path.len : retStopS;
       if (r.dir === 'ret' && target - r.s < 160) announceOnce(r, 'jz2', '이번 정류장은 정자역입니다. 내리실 문은 오른쪽입니다.', 'This stop is Jeongja Station.');
       if (r.dir === 'out' && target - r.s < 120) announceOnce(r, 't1b', '이번 정류장은 인천공항 제1여객터미널 3층 출국장입니다.', 'This stop is Incheon Airport Terminal 1, 3F Departures.');
-      const done = drive(r, dt, target, r.dir === 'out' ? V_AIR : V_CITY);
-      const pull = clamp(1 - (target - r.s) / 40, 0, 1) * 1.2;
+      const pull = r.dir === 'ret' ? clamp(1 - (target - r.s) / 40, 0, 1) : 0;
+      const done = drive(r, dt, target, r.dir === 'out' ? V_AIR : V_CITY, path, pull);
       placeBus(path, r.s, dt, pull);
       sound.busEngine?.(r.v, false);
       seatPlayer();
