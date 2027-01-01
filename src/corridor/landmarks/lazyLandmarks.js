@@ -165,6 +165,8 @@ export function wrapLandmark(meta) {
     get cable() { return impl?.cable; },
     get cableGuide() { return impl?.cableGuide; },
     get interior() { return impl?.interior; },
+    get airside() { return impl?.airside; }, // [incheon-dep]
+    loadAirside: () => impl?.loadAirside?.() ?? null, // [incheon-dep]
     get city() { return impl?.city; },
     get library() { return impl?.library; },
     get root() { return impl?.root; },

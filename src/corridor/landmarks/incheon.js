@@ -7,6 +7,7 @@ import { GeoBuf, hex3 } from './myeongdongGeo.js';
 import { syncLandmarkDormant } from './lazyLandmarks.js';
 import { fitFont, instancedBoxes, skyGlassTexture } from './incheonDetails.js';
 import { addIncheonRoads } from './incheonRoads.js';
+import { incheonDepEnabled, readPass, DEP_GATES, DEP_LAYOUT } from './incheonPass.js';
 import {
   INCHEON_T1, INCHEON_BOUNDS, INCHEON_Y1, INCHEON_Y3, INCHEON_DROP_3F, INCHEON_BUS_9A, INCHEON_SPAWN, incheonLocal,
 } from './incheonFlags.js';
@@ -100,6 +101,7 @@ function roadSignTexture(lines, bg = '#0f7a4a') {
 
 export async function createIncheonAsync({ scene, terrain, mobile = false }, slicer = null) {
   const T = INCHEON_T1, B = INCHEON_BOUNDS;
+  const dep = incheonDepEnabled();
   const root = new THREE.Group(); root.name = 'incheon';
   scene.add(root);
   const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -177,6 +179,7 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
   const gl = new GeoBuf({ uv: true, color: false });
   const low = new GeoBuf({ uv: true, color: false });
   const vertical = [], horizontal = [];
+  const clearGlass = new GeoBuf({ uv: true, color: false });
   const curtain = (axis, fixed, a0, a1, outward) => {
     const P = (p, y, off = 0) => (axis === 'x' ? [wx(p), y, wz(fixed + outward * off)] : [wx(fixed + outward * off), y, wz(p)]);
     const top = (p) => (axis === 'x' ? roofY(p, fixed) : roofY(fixed, p)) - ROOF_T;
@@ -188,14 +191,21 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
     for (let i = 0; i < n; i++) {
       const p0 = a0 + ((a1 - a0) * i) / n, p1 = a0 + ((a1 - a0) * (i + 1)) / n;
       const u0 = (p0 - a0) / 48, u1 = (p1 - a0) / 48;
-      gl.quad(P(p0, Y3), P(p1, Y3), P(p1, top(p1)), P(p0, top(p0)), [u0, 0.28, u1, 1]);
+      const view = dep && axis === 'x' && fixed === ZA && p0 >= -DEP_LAYOUT.halfW && p1 <= DEP_LAYOUT.halfW;
+      const bridge = view && DEP_GATES.some((g) => Math.abs((p0 + p1) / 2 - g.x) < 2.2);
+      if (bridge) {
+        clearGlass.quad(P(p0, Y3 + 3.6), P(p1, Y3 + 3.6), P(p1, top(p1)), P(p0, top(p0)), [u0, 0.45, u1, 1]);
+      } else {
+        (view ? clearGlass : gl).quad(P(p0, Y3), P(p1, Y3), P(p1, top(p1)), P(p0, top(p0)), [u0, 0.28, u1, 1]);
+      }
       low.quad(P(p0, 0.15, 0.08), P(p1, 0.15, 0.08), P(p1, Y3 - 0.9, 0.08), P(p0, Y3 - 0.9, 0.08), [u0, 0, u1, 0.62]);
     }
     for (let i = 0; i <= n; i++) {
       const p = a0 + ((a1 - a0) * i) / n;
       const tp = top(p);
       const inDoor = axis === 'x' && fixed === ZF && DOORS.some((d) => Math.abs(p - d) < DOOR_W / 2 + 0.3);
-      const y0 = inDoor ? Y3 + DOOR_H + 0.4 : Y3;
+      const atBridge = dep && axis === 'x' && fixed === ZA && DEP_GATES.some((g) => Math.abs(p - g.x) < 1.9);
+      const y0 = inDoor ? Y3 + DOOR_H + 0.4 : atBridge ? Y3 + 3.6 : Y3;
       put(vertical, p, (y0 + tp) / 2, 0.16, tp - y0, 0.32);
       put(vertical, p, (Y3 - 0.9) / 2, 0.14, Y3 - 0.9, 0.3, 0.25);
       if (i % 4 === 0) {
@@ -217,6 +227,11 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
 
   const glass = new THREE.Mesh(gl.build(), glassMat); glass.name = 'incheon-glass'; glass.renderOrder = 2; root.add(glass);
   const lowerGlass = new THREE.Mesh(low.build(), lowerGlassMat); lowerGlass.name = 'incheon-glass-lower'; root.add(lowerGlass);
+  if (dep) {
+    const clearMat = new THREE.MeshBasicMaterial({ color: '#cfe8f5', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+    const clear = new THREE.Mesh(clearGlass.build(), clearMat); clear.name = 'incheon-airside-windows'; clear.renderOrder = 2; root.add(clear);
+    owned.push(clearMat);
+  }
   instancedBoxes(root, vertical, steelMat, 'incheon-mullions', owned);
   instancedBoxes(root, horizontal, steelMat, 'incheon-transoms', owned);
   addIncheonRoads(root, solidMat, owned);
@@ -267,6 +282,36 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
   ];
   for (const lx of [-160, -120, -80, -34, 34, 80, 120, 160]) blockers.push({ x0: lx - 0.6, x1: lx + 0.6, z0: 79.4, z1: 80.6 }); // 돛대 기둥 받침
   let interior = null, interiorLoading = null, interiorBlockers = [];
+  let airside = null, airsideLoading = null, airsideRetry = 0;
+  const cleared = () => { const p = readPass(); return !!p && !p.used && p.stage === 'airside'; };
+  function ensureAirside() {
+    if (!dep || airside || airsideLoading || !interior || performance.now() < airsideRetry) return airsideLoading;
+    const owner = interior;
+    airsideLoading = import('./incheonAirside.js').then((m) => {
+      airsideLoading = null;
+      if (interior !== owner) return null;
+      airside = m.createIncheonAirside({ parent: root, mobile });
+      return airside;
+    }, (e) => {
+      airsideLoading = null; airsideRetry = performance.now() + 5000;
+      console.warn('[incheon] airside', e); return null;
+    });
+    return airsideLoading;
+  }
+  function dropAirside() {
+    if (!airside) return;
+    airside.dispose(); airside = null;
+  }
+  function tickAirside(dt, lx, lz, y) {
+    if (!dep) return;
+    const near = y > Y3 - 3 && Math.abs(lx) < 230;
+    // 출국장 안쪽(보안검색에서 55 m 이내)으로 오면 불러오고, 멀어지면 해제
+    const d = Math.hypot(Math.max(0, Math.abs(lx) - DEP_LAYOUT.halfW), Math.max(0, lz - DEP_LAYOUT.securityZ, -74 - lz));
+    if (near && d < 55) void ensureAirside();
+    else if (!near && (y < Y3 - 3 || d > 120)) dropAirside();
+    else if (d > 120) dropAirside();
+    airside?.update(dt);
+  }
 
   const localHit = (list, lx, lz, r) => list.some((b) => lx > b.x0 - r && lx < b.x1 + r && lz > b.z0 - r && lz < b.z1 + r);
 
@@ -300,6 +345,7 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
   }
   function dropInterior() {
     interiorGen++;
+    dropAirside();
     if (!interior) return;
     interior.dispose(); interior = null; interiorBlockers = [];
   }
@@ -314,6 +360,16 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
       const [lx, lz] = incheonLocal(x, z);
       if (x < B.x0 + 1 || x > B.x1 - 1 || z < B.z0 + 1 || z > B.z1 - 1) return true;
       const on3 = (lastP?.y ?? Y3) > Y3 - 3;
+      if (dep && on3 && Math.abs(lx) <= HALF_L && lz < DEP_LAYOUT.securityZ + 0.6 + r && lz > -73.8) {
+        // 보안검색 입구와 출국심사는 안내된 절차로만 지난다
+        if (!cleared()) {
+          if (lz < DEP_LAYOUT.securityZ + 0.4 + r) return true;
+        } else {
+          if (!airside) return true;
+          if (lz > DEP_LAYOUT.emigrationZ - 1.6 - r && lz < DEP_LAYOUT.emigrationZ + 0.2) return true;
+          if (localHit(airside.blockers, lx, lz, r)) return true;
+        }
+      }
       for (const b of blockers) {
         if (!on3 && railSet.has(b)) continue;
         if (lx > b.x0 - r && lx < b.x1 + r && lz > b.z0 - r && lz < b.z1 + r) return true;
@@ -322,15 +378,18 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
       return false;
     },
     get interior() { return interior; },
+    get airside() { return airside; },
+    loadAirside: () => ensureAirside(),
     tickPlayer(dt, player) {
       lastP = player?.position || null; if (!lastP) return;
-      if (!syncLandmarkDormant(root, distBox(B, lastP.x, lastP.z))) { if (interior && distBox(B, lastP.x, lastP.z) > 3200) dropInterior(); return; }
+      if (!syncLandmarkDormant(root, distBox(B, lastP.x, lastP.z))) { dropAirside(); if (interior && distBox(B, lastP.x, lastP.z) > 3200) dropInterior(); return; }
       const d = Math.hypot(lastP.x - T.x, lastP.z - T.z);
       if (d < 420) void ensureInterior();
       else if (d > 620) dropInterior();
+      tickAirside(dt, lastP.x - T.x, lastP.z - T.z, lastP.y);
     },
     update() {},
-    stats: () => ({ interior: !!interior, interiorStats: interior?.stats?.() || null, dropOff3F: INCHEON_DROP_3F, bus9A: INCHEON_BUS_9A }),
+    stats: () => ({ interior: !!interior, airside: !!airside, interiorStats: interior?.stats?.() || null, dropOff3F: INCHEON_DROP_3F, bus9A: INCHEON_BUS_9A }),
     dispose() { dropInterior(); unregSurface?.(); root.removeFromParent(); root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); for (const o of owned) o.dispose?.(); },
   };
   return api;

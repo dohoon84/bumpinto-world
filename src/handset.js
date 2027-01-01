@@ -1,5 +1,6 @@
 // 휴대폰 화면. 홈에서 메시지와 연락처를 열고, 번호부 서버와 주고받는다.
 import { phoneDigits, currentRegion } from './sms.js';
+import { walletPassHtml } from './corridor/landmarks/incheonPass.js'; // [incheon-dep]
 import { isEn, tr, onLangChange } from './i18n.js';
 
 const REGION_NAMES = {
@@ -122,7 +123,7 @@ export function mountHandset({ sms } = {}) {
     if (a.launch) { view = 'home'; home(); a.launch(); return; } // [camera] 폰 밖 화면(뷰파인더)을 여는 앱
     const en = isEn();
     const deco = appDecorators.get(id), html = a.render(en); // [econ-ui] 장식이 없으면(기본 UI·모바일) 기존 html 그대로
-    body.innerHTML = `<div class="pane list xapp-pane" data-xapp="${esc(id)}"><p class="hd"><button type="button" data-app="home">‹</button> ${esc(en ? (a.title || a.label).en : (a.title || a.label).ko)}</p>${deco ? deco.render(en, html) : html}</div>`;
+    body.innerHTML = `<div class="pane list xapp-pane" data-xapp="${esc(id)}"><p class="hd"><button type="button" data-app="home">‹</button> ${esc(en ? (a.title || a.label).en : (a.title || a.label).ko)}</p>${id === 'wallet' ? walletPassHtml(en) : ''}${deco ? deco.render(en, html) : html}</div>`;
     a.mounted?.(body.querySelector('.xapp-pane'), en); // [camera] 비동기로 채우는 앱(사진 보관함)
     deco?.mounted?.(body.querySelector('.xapp-pane'), en);
   }

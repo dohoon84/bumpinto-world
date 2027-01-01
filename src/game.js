@@ -85,6 +85,7 @@ import { holdingQty, onHoldings, replaceHoldings, setHoldingQty } from './gifts/
 import { mountInventory } from './inventory.js'; // [inventory]
 import { loadCorridorData, createCorridor, corridorTerrainData } from './corridor/index.js'; // [corridor]
 import { mountTravel } from './corridor/travel.js'; // [corridor]
+import { createDepartureHost } from './corridor/landmarks/incheonPass.js'; // [incheon-dep]
 import { mountPerfHud } from './corridor/perfHud.js'; // [corridor]
 import { mountAttribution } from './attribution.js'; // [attrib]
 import { mountBgm } from './bgm/index.js'; // [bgm] ?bgm=0 이면 끔
@@ -2542,6 +2543,27 @@ ride = corridor && params.get('ride') !== '0' ? mountRide({
   },
 }) : null;
 if (ride) { ride.setOverlay(overlay); remotes.rideHook = (p, dt) => ride.remoteHook(p, dt); }
+// [incheon-dep] 인천공항 출국 흐름 (?incheondep=0 이면 끔)
+const incheonDep = createDepartureHost({
+  regionId: region.id, mobile: mobileMode, cam,
+  airport: () => (corridor?.incheon?.ready ? corridor.incheon : null),
+  player: () => player,
+  name: () => me.name,
+  active: () => joined && !arriving && !handset.open && !board.open,
+  setFollow: () => setMode('follow'),
+  prepare: () => { if (bikes.riding) dismountBike(); if (adminBike?.riding) adminBike.dismount(); dismountGiftRides(); standUpFromSeat(); wakeFromAfk(); myEmote = ''; myEmoteUntil = 0; },
+  animate: (speed, dt) => { player.userData.sit = ''; animateAvatar(player, speed, dt); },
+  openWallet: () => handset.openApp('wallet'),
+  fly: () => {
+    // 지구본 이동과 같은 handleGateEnter: isFlightBetween → 기존 탑승권 화면 → navigateToRegion
+    setPassportActive(true);
+    pauseWorldSession();
+    const u = new URL(location.href);
+    if (u.searchParams.has('at')) { u.searchParams.delete('at'); history.replaceState(null, '', u.toString()); }
+    try { sessionStorage.setItem('bw.incheon.flight', '1'); } catch { /* noop */ }
+    handleGateEnter('starbase');
+  },
+});
 const perfHud = mountPerfHud({ renderer, corridor, params });
 const cameraApp = mountCamera({ // [camera]
   handset, renderer, scene, camera, cam, params, sms,
@@ -2706,6 +2728,7 @@ leaveBtn.onclick = () => {
   startLobby?.();
 };
 input.onKey = (e) => {
+  if (incheonDep.onKey(e)) return; // [incheon-dep] 체크인·보안검색·탑승 E, 카드 닫기 Esc
   if (placeGuides?.onKey(e)) return; // [place-guide] 남대문시장 안내판·안내원 E · 패널 Esc/1–6/←→
   if (corridor?.namsan?.cableGuide?.onKey?.(e)) return; // [cableguide] 케이블카 승강장 E/Enter: 바로 타기·다음 칸 예약
   if (arcadeGame?.onKey(e)) return; // [arcade] 오락실·범핑팡
@@ -2984,6 +3007,7 @@ function frameBody() {
   let { f, s, run, jump } = input.axes();
   if (ride?.active) { if (f || s || jump) idleTime = 0; f = 0; s = 0; jump = false; } // [ride] 탑승 중엔 걷기·점프 대신 차량이 움직임
   if (subway?.busy) { f = 0; s = 0; jump = false; } // [subway] 들어가는/나오는 페이드 동안
+  if (incheonDep.busy) { f = 0; s = 0; jump = false; } // [incheon-dep] 체크인 카드·자동 이동 중
   if (bump24Game?.busy) { f = 0; s = 0; jump = false; } // [bump24game] 페이드 동안
   if (depot?.busy) { f = 0; s = 0; jump = false; } // [depot] 페이드 동안
   if (arcadeGame?.busy || arcadeGame?.active) { f = 0; s = 0; jump = false; } // [arcade]
@@ -3210,6 +3234,7 @@ function frameBody() {
     corridor.myeongdong?.tickPlayer?.(dt, player, cam, atmosphere); // [myeongdong] [myeongdong-cathedral] 해 방향·날씨
     corridor.seongsu?.tickPlayer?.(dt, player, cam, atmosphere, camera); // [seongsu] 사옥 층별 표시·실내 지연 생성
     corridor.incheon?.tickPlayer?.(dt, player); // [incheon] 멀리 가면 숨김, 터미널 근처에서 실내 생성·해제
+    incheonDep.update(dt); // [incheon-dep]
   }
 
   // 카메라
@@ -3357,6 +3382,7 @@ requestAnimationFrame(frame);
 
 // 스크린샷/디버그용 훅
 window.__jj = {
+  incheonDep: () => incheonDep.debug(), // [incheon-dep] 테스트용
   get placeGuide() { return placeGuides?.get('namdaemun') || null; }, // [place-guide] 테스트·모바일 HUD
   placeGuides,
   createAvatar,

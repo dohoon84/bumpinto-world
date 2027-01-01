@@ -6,6 +6,7 @@ import { GeoBuf, hex3 } from './myeongdongGeo.js';
 import { SignAtlas, instancedBoxes } from "./incheonDetails.js";
 import { roofY } from "./incheon.js";
 import { INCHEON_T1, INCHEON_Y3 } from './incheonFlags.js';
+import { incheonDepEnabled, DEP_LAYOUT } from './incheonPass.js';
 
 export const HALL = { x0: -176, x1: 176, zFront: 70.5, zSec: -4 }; // 실내 범위(로컬): 앞 유리벽 안쪽 ~ 보안검색 벽
 const Y = INCHEON_Y3;
@@ -72,6 +73,7 @@ export function createIncheonInterior({ parent, mobile = false }) {
   const b = new GeoBuf({ uv: false, color: true });
   const C = (h) => hex3(h);
   const secZ = HALL.zSec;
+  const dep = incheonDepEnabled();
 
   // 반짝이는 석재 바닥: 타일 + 천장 조명이 비친 긴 반사 무늬
   const floorTex = canvasTex(1024, 1024, (g, w, h) => {
@@ -133,10 +135,12 @@ export function createIncheonInterior({ parent, mobile = false }) {
   b.box((176 + 16) / 2, Y + wallH / 2, secZ, 176 - 16, wallH, 1.2, 0, undefined, C('#e3eaf2'));
   b.box(0, Y + wallH - 1.0, secZ, 32, 2.0, 1.2, 0, undefined, C('#e3eaf2'));
   for (const sx of [-1, 1]) b.box(sx * 96, Y + 1.2, secZ + 0.63, 160, 2.4, 0.08, 0, undefined, C('#5d91bb'));
-  // 검색대 너머 통로(짧게) — 다음 단계(출국심사) 자리
-  b.box(0, Y - 0.04, secZ - 9, 34, 0.06, 17, 0, undefined, C('#dfe6ee'), 16);
-  b.box(-17, Y + 3, secZ - 9, 0.6, 6, 17, 0, undefined, C('#c5cfdb'));
-  b.box(17, Y + 3, secZ - 9, 0.6, 6, 17, 0, undefined, C('#c5cfdb'));
+  // 검색대 너머 통로 — 출국 흐름을 끈 경우에만 기존 막힌 통로를 둔다
+  if (!dep) {
+    b.box(0, Y - 0.04, secZ - 9, 34, 0.06, 17, 0, undefined, C('#dfe6ee'), 16);
+    b.box(-17, Y + 3, secZ - 9, 0.6, 6, 17, 0, undefined, C('#c5cfdb'));
+    b.box(17, Y + 3, secZ - 9, 0.6, 6, 17, 0, undefined, C('#c5cfdb'));
+  }
 
   // 체크인 섬 A–M: 남북으로 긴 섬, 앞쪽에 글자 기둥
   const letters = 'ABCDEFGHIJKLM';
@@ -209,8 +213,8 @@ export function createIncheonInterior({ parent, mobile = false }) {
   instances(backs, '#35649f', 'incheon-seat-backs');
 
   // 보안검색대(인스턴스)
-  const scans = [-12, -6, 0, 6, 12].map((x) => [x, Y + 0.8, secZ - 5, 1.6, 1.6, 5.2]);
-  instances(scans, '#b9c3cf', 'incheon-scanners');
+  const scans = (dep ? [] : [-12, -6, 0, 6, 12]).map((x) => [x, Y + 0.8, secZ - 5, 1.6, 1.6, 5.2]);
+  if (scans.length) instances(scans, '#b9c3cf', 'incheon-scanners');
 
   // 밝은 천장: 곡면을 따라가는 흰 보 + 조명 + 바닥의 조명 반사
   const beams = new GeoBuf({ uv: false, color: true });
@@ -311,8 +315,13 @@ export function createIncheonInterior({ parent, mobile = false }) {
     blockers.push({ x0: ix - 0.65, x1: ix + 0.65, z0: 44.5, z1: 45.85 });
   }
   blockers.push({ x0: -176, x1: -16, z0: secZ - 0.6, z1: secZ + 0.6 }, { x0: 16, x1: 176, z0: secZ - 0.6, z1: secZ + 0.6 });
-  blockers.push({ x0: -17.6, x1: -16.4, z0: secZ - 18, z1: secZ }, { x0: 16.4, x1: 17.6, z0: secZ - 18, z1: secZ });
-  blockers.push({ x0: -200, x1: 200, z0: secZ - 18.6, z1: secZ - 17.4 }); // 통로 끝(다음 단계 전)
+  if (!dep) {
+    blockers.push({ x0: -17.6, x1: -16.4, z0: secZ - 18, z1: secZ }, { x0: 16.4, x1: 17.6, z0: secZ - 18, z1: secZ });
+    blockers.push({ x0: -200, x1: 200, z0: secZ - 18.6, z1: secZ - 17.4 }); // 통로 끝
+  } else {
+    const w = DEP_LAYOUT.halfW;
+    blockers.push({ x0: -200, x1: -w, z0: -74, z1: secZ }, { x0: w, x1: 200, z0: -74, z1: secZ });
+  }
 
   return {
     root,
