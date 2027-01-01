@@ -2,7 +2,8 @@
 //   스타베이스 지도 bbox(서쪽 끝 x≈-1701) 밖의 실제 좌표(약 x=-24300, z=9400)에는 들어가지 않아
 //   스타베이스 지역의 별도 구역으로 둔다. 인천 출발 항공편으로 왔을 때만 여기에 내린다.
 import * as THREE from 'three';
-import { createTaxi } from '../entities/taxiModel.js';
+import { createTaxi, disposeTaxi } from '../entities/taxiModel.js';
+import { createParkedCar } from '../entities/roadsterModel.js';
 
 export const BRO_ORIGIN = { x: -2700, z: 40 };
 export const BRO_BOUNDS = { x0: BRO_ORIGIN.x - 70, x1: BRO_ORIGIN.x + 70, z0: BRO_ORIGIN.z - 80, z1: BRO_ORIGIN.z + 55 };
@@ -26,7 +27,7 @@ function label(text, sub, w, h) {
   return canvasTexture(1024, 256, (g, W, H) => {
     g.fillStyle = '#0d2c5c'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 92px sans-serif'; g.fillText(text, W / 2, sub ? H * 0.38 : H / 2);
+    g.font = 'bold 92px sans-serif'; g.fillText(text, W / 2, sub ? H * 0.38 : H / 2, W - 48);
     if (sub) { g.font = 'bold 42px sans-serif'; g.fillStyle = '#ffd23f'; g.fillText(sub, W / 2, H * 0.74, W - 48); }
   });
 }
@@ -36,6 +37,8 @@ export function createBroZone({ scene }) {
   root.name = 'bro-zone';
   scene.add(root);
   const owned = [];
+  const reusedTaxis = [];
+  const parkedCars = [];
   const O = BRO_ORIGIN;
   const blockers = [];
   const block = (x0, x1, z0, z1) => blockers.push({ x0: O.x + Math.min(x0, x1), x1: O.x + Math.max(x0, x1), z0: O.z + Math.min(z0, z1), z1: O.z + Math.max(z0, z1) });
@@ -61,15 +64,23 @@ export function createBroZone({ scene }) {
   };
 
   // 남부 텍사스: 마른 풀밭, 주기장 콘크리트, 활주로
-  box(0, 0.01, -10, 260, 0.02, 240, '#b9a56a');
+  box(0, 0.01, -10, 1200, 0.02, 1200, '#b9a56a');
   box(0, 0.025, 34, 120, 0.03, 44, '#cfc9bb');
   box(0, 0.04, 52, 150, 0.03, 14, '#5d6268');
   for (let x = -66; x <= 66; x += 12) box(x, 0.06, 52, 6, 0.01, 0.5, '#f2f0e6');
-  box(0, 0.04, 36, 18, 0.03, 36, '#6d737a');
-  // 탑승교
-  box(0, 0.08, 26, 4.2, 0.12, 22, '#7d8792');
-  box(-2.2, 1.6, 26, 0.16, 3.1, 22, '#e6edf2', true);
-  box(2.2, 1.6, 26, 0.16, 3.1, 22, '#e6edf2', true);
+  // 탑승교: 낮은 벽과 유리로 바깥 주기장이 보이게
+  box(0, 0.08, 26, 4.2, 0.12, 22, '#a9a89f');
+  const bridgeGlass = new THREE.MeshLambertMaterial({ color: '#cfeaf5', transparent: true, opacity: 0.22, depthWrite: false });
+  owned.push(bridgeGlass);
+  const bridgeGlassGeo = new THREE.BoxGeometry(0.06, 1.25, 22);
+  owned.push(bridgeGlassGeo);
+  for (const side of [-1, 1]) {
+    box(side * 2.2, 0.5, 26, 0.16, 0.8, 22, '#f1ebdd', true);
+    const glass = new THREE.Mesh(bridgeGlassGeo, bridgeGlass);
+    glass.position.set(O.x + side * 2.2, 1.52, O.z + 26);
+    root.add(glass);
+    box(side * 2.2, 2.18, 26, 0.18, 0.1, 22, '#f5f0e5');
+  }
   // 계류 항공기 (글자·로고 없음). 탑승교 옆 도착기와 창밖으로 보이는 주기 항공기
   const airliner = (x, z, ry, scale = 1) => {
     const g = new THREE.Group();
@@ -107,7 +118,31 @@ export function createBroZone({ scene }) {
     return g;
   };
   airliner(-9, 36, 0, 1);
-  airliner(40, 30, Math.PI / 2, 1.05);
+  airliner(36, -3, 0, 0.9);
+  airliner(-38, -12, Math.PI, 0.9);
+
+  // 맑은 남부 텍사스 하늘
+  const skyGeo = new THREE.SphereGeometry(500, 24, 12);
+  const skyColors = [];
+  const top = new THREE.Color('#1678d0'), horizon = new THREE.Color('#a9dcf7');
+  const sp = skyGeo.attributes.position;
+  for (let i = 0; i < sp.count; i++) {
+    const c = horizon.clone().lerp(top, Math.pow(Math.max(0, sp.getY(i) / 500), 0.55));
+    skyColors.push(c.r, c.g, c.b);
+  }
+  skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(skyColors, 3));
+  const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
+  const sky = new THREE.Mesh(skyGeo, skyMat);
+  sky.name = 'bro-sky';
+  sky.position.set(O.x, 0, O.z);
+  sky.renderOrder = -1000;
+  sky.frustumCulled = false;
+  sky.onBeforeRender = (_r, _s, camera) => {
+    sky.position.copy(camera.position);
+    sky.updateMatrixWorld();
+  };
+  root.add(sky);
+  owned.push(skyGeo, skyMat);
 
   // 터미널: z 14 게이트 → z -8 CBP → z -22 수하물 → z -32 출구
   box(0, 0.06, -9, 28, 0.08, 48, '#e7e1d4');
@@ -129,6 +164,7 @@ export function createBroZone({ scene }) {
   box(0, 4.92, -9, 29.2, 0.24, 48.6, '#f3efe6');
   box(0, 4.74, -9, 28.2, 0.08, 47.6, '#fbf8f1');
   for (const x of [-7, 0, 7]) box(x, 4.66, -9, 0.5, 0.06, 44, '#fffdf2');
+  for (let z = -29; z <= 11; z += 8) box(0, 4.65, z, 27.6, 0.1, 0.18, '#e3d6bd');
   // 바닥 무늬
   const floorTex = canvasTexture(256, 256, (g, w, h) => {
     g.fillStyle = '#efe6d4'; g.fillRect(0, 0, w, h);
@@ -141,44 +177,73 @@ export function createBroZone({ scene }) {
   const floorMesh = root.children.find((m) => m.position.y === 0.06 && m.geometry?.parameters?.width === 28);
   if (floorMesh) { floorMesh.material.map = floorTex; floorMesh.material.color.set('#ffffff'); floorMesh.material.needsUpdate = true; }
   // 게이트 쪽 벽, 탑승교 입구만 연다
-  box(-8.2, 2.4, 14.2, 12, 4.8, 0.4, '#f6f1e6', true);
-  box(8.2, 2.4, 14.2, 12, 4.8, 0.4, '#f6f1e6', true);
+  const facade = (x0, x1, z) => {
+    const w = x1 - x0, cx = (x0 + x1) / 2;
+    box(cx, 0.45, z, w, 0.9, 0.4, '#f6f1e6');
+    box(cx, 4.2, z, w, 1.2, 0.4, '#f8f4ea');
+    const geo = new THREE.BoxGeometry(w, 2.7, 0.12);
+    const glass = new THREE.Mesh(geo, glassMat);
+    glass.position.set(O.x + cx, 2.25, O.z + z);
+    root.add(glass); owned.push(geo);
+    const n = Math.max(2, Math.round(w / 3));
+    for (let i = 0; i <= n; i++) box(x0 + (w * i) / n, 2.25, z, 0.2, 2.7, 0.46, '#e5d9c2');
+    block(x0, x1, z - 0.2, z + 0.2);
+  };
+  facade(-14.2, -2.2, 14.2);
+  facade(2.2, 14.2, 14.2);
   box(0, 4.2, 14.2, 4.6, 1.2, 0.4, '#f6f1e6');
 
   const broSign = label('BRO', 'Brownsville / South Padre Island International Airport', 14, 3.2);
-  sign(broSign, 16, 3.0, 0, 4.3, 14.6, 0); // 탑승교 쪽에서 보이게 게이트 바깥·상인방 위
-  sign(label('GATE 3', 'Arrivals · 도착', 4.2, 1.4), 4.2, 1.4, 6.5, 2.8, 12.6, 0);
+  box(0, 4.25, 14.65, 29.2, 1.65, 0.3, '#234f7c');
+  sign(broSign, 6.0, 1.5, 0, 4.25, 14.82, 0); // 탑승교 쪽에서 보이게
+  sign(label('GATE 3', 'Arrivals · 도착', 4.2, 1.4), 3.4, 0.85, 5.2, 3.15, 13.95, Math.PI);
 
   // CBP 부스: 낮은 카운터, 뒤 칸막이, 심사관, 부스 조명
   const officer = (x, z) => {
     const g = new THREE.Group();
-    const m = (c) => { const mm = new THREE.MeshLambertMaterial({ color: c }); owned.push(mm); return mm; };
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.66, 0.26), m('#1c355e'));
-    body.position.y = 1.02;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), m('#e8b890'));
-    head.position.y = 1.56;
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.66, 0.24), m('#16243f'));
-    legs.position.y = 0.34;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.1, 10), m('#14284d'));
-    cap.position.y = 1.72;
-    g.add(body, head, legs, cap);
-    g.traverse((o) => { if (o.isMesh) owned.push(o.geometry); });
-    g.position.set(O.x + x, 0.1, O.z + z);
+    g.name = 'bro-cbp-officer';
+    const add = (geo, c, px, py, pz) => {
+      const mesh = new THREE.Mesh(geo, mat(c));
+      mesh.position.set(px, py, pz);
+      g.add(mesh); owned.push(geo);
+      return mesh;
+    };
+    add(new THREE.BoxGeometry(0.22, 0.65, 0.26), '#1d2d50', -0.13, 0.33, 0);
+    add(new THREE.BoxGeometry(0.22, 0.65, 0.26), '#1d2d50', 0.13, 0.33, 0);
+    add(new THREE.BoxGeometry(0.5, 0.64, 0.3), '#6f9fd0', 0, 0.98, 0);
+    add(new THREE.BoxGeometry(0.52, 0.08, 0.32), '#17243d', 0, 0.68, 0);
+    for (const side of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.15, 0.5, 0.18), '#6f9fd0', side * 0.33, 1.0, 0);
+      add(new THREE.SphereGeometry(0.08, 8, 6), '#e8b890', side * 0.33, 0.72, 0);
+      add(new THREE.SphereGeometry(0.025, 6, 4), '#222222', side * 0.065, 1.52, 0.17);
+    }
+    add(new THREE.BoxGeometry(0.07, 0.32, 0.03), '#17284d', 0, 1.1, 0.16);
+    add(new THREE.SphereGeometry(0.19, 12, 10), '#e8b890', 0, 1.5, 0);
+    add(new THREE.CylinderGeometry(0.21, 0.19, 0.12, 12), '#14284d', 0, 1.68, 0);
+    add(new THREE.BoxGeometry(0.3, 0.035, 0.16), '#14284d', 0, 1.63, 0.2);
+    g.scale.setScalar(1.2);
+    g.position.set(O.x + x, 0.2, O.z + z);
     root.add(g);
   };
+  const boothLight = new THREE.MeshBasicMaterial({ color: '#fff4c4' });
+  owned.push(boothLight);
   for (const bx of [-4.6, 4.6]) {
-    box(bx, 0.55, -5.6, 3.0, 1.1, 0.9, '#f4efe4', true);
-    box(bx, 1.14, -5.6, 3.1, 0.08, 1.0, '#1e4d8c');
-    box(bx, 1.7, -6.9, 3.2, 2.6, 0.16, '#1e4d8c', true);
-    box(bx - 1.55, 1.6, -6.2, 0.14, 2.4, 1.6, '#245aa0');
-    box(bx + 1.55, 1.6, -6.2, 0.14, 2.4, 1.6, '#245aa0');
-    box(bx, 2.85, -6.2, 3.3, 0.1, 1.8, '#e8eef6');
-    box(bx, 2.76, -6.0, 1.4, 0.06, 0.3, '#fff6d2');
-    officer(bx, -6.35);
+    box(bx, 0.48, -5.6, 3.0, 0.86, 0.9, '#f4efe4', true);
+    box(bx, 0.95, -5.6, 3.1, 0.08, 1.0, '#1e4d8c');
+    box(bx, 1.5, -6.9, 3.2, 3.0, 0.16, '#d9e5ef', true);
+    box(bx, 0.55, -6.8, 3.2, 1.1, 0.05, '#1e4d8c');
+    box(bx - 1.55, 1.55, -6.3, 0.14, 3.1, 1.4, '#245aa0');
+    box(bx + 1.55, 1.55, -6.3, 0.14, 3.1, 1.4, '#245aa0');
+    box(bx, 3.05, -6.2, 3.3, 0.22, 1.8, '#1e4d8c');
+    const lg = new THREE.BoxGeometry(2.6, 0.08, 0.08);
+    const lm = new THREE.Mesh(lg, boothLight);
+    lm.position.set(O.x + bx, 2.9, O.z - 5.3);
+    root.add(lm); owned.push(lg);
+    officer(bx, -6.4);
   }
   box(-1.7, 1.1, -6, 0.3, 2.2, 1.4, '#245aa0', true);
   box(1.7, 1.1, -6, 0.3, 2.2, 1.4, '#245aa0', true);
-  sign(label('U.S. ENTRY', '여권 심사 · CBP', 6.4, 1.5), 6.4, 1.5, 0, 3.55, -5.1, 0);
+  for (const bx of [-4.6, 4.6]) sign(label('U.S. ENTRY', '', 6.4, 1.5), 2.4, 0.42, bx, 3.38, -5.28, 0);
 
   const flagTex = canvasTexture(380, 200, (g, w, h) => {
     for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#b22234'; g.fillRect(0, (h / 13) * i, w, h / 13 + 1); }
@@ -187,14 +252,14 @@ export function createBroZone({ scene }) {
     for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) { g.beginPath(); g.arc(10 + c * 24, 8 + r * 20, 3.2, 0, Math.PI * 2); g.fill(); }
   });
   
-  sign(flagTex, 2.6, 1.37, -13.85, 2.7, -3.2, Math.PI / 2);
-  const welcomeTex = canvasTexture(1024, 256, (g, w, h) => {
+  sign(flagTex, 1.9, 1.0, 0.7, 2.8, -5.0, 0);
+  const welcomeTex = canvasTexture(1536, 256, (g, w, h) => {
     g.fillStyle = '#f7f4ec'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#0d2c5c'; g.fillRect(0, 0, w, 18); g.fillRect(0, h - 18, w, 18);
     g.fillStyle = '#0d2c5c'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 78px sans-serif'; g.fillText('Welcome to the United States', w / 2, h / 2);
+    g.font = 'bold 104px sans-serif'; g.fillText('Welcome to the United States', w / 2, h / 2, w - 80);
   });
-  sign(welcomeTex, 8.0, 2.0, 13.85, 3.0, -3.2, -Math.PI / 2);
+  sign(welcomeTex, 7.8, 1.3, 0.8, 4.0, -4.9, 0);
 
   const postGeo = new THREE.CylinderGeometry(0.06, 0.08, 1.0, 8);
   const postMat = mat('#c9ced6');
@@ -221,7 +286,7 @@ export function createBroZone({ scene }) {
   root.add(wait);
   owned.push(waitGeo, waitMat, waitTex);
   // 심사 전에는 가운데 통로를 막는다
-  const cbpGate = box(0, 1.1, -7.4, 3.4, 2.2, 0.25, '#d7b23a');
+  const cbpGate = box(0, 0.85, -7.4, 3.2, 0.32, 0.18, '#d7b23a');
 
   // 수하물: 움직이는 컨베이어 + 가방
   box(0, 0.42, -20, 10.4, 0.64, 3.4, '#5c6772', true);
@@ -240,43 +305,74 @@ export function createBroZone({ scene }) {
   belt.position.set(O.x, 0.8, O.z - 20);
   root.add(belt);
   owned.push(beltGeo, beltMat2);
-  const bagGeo = new THREE.BoxGeometry(0.7, 0.42, 0.46);
-  const bagCols = ['#8d3b32', '#2f4f78', '#3e3a36', '#c2a15a', '#4d6b52'];
-  const bags = bagCols.map((c, i) => {
-    const m = new THREE.MeshLambertMaterial({ color: c }); owned.push(m);
-    const mesh = new THREE.Mesh(bagGeo, m);
-    mesh.position.set(O.x - 3.6 + i * 1.8, 1.06, O.z - 20 + (i % 2 ? 0.35 : -0.3));
-    root.add(mesh);
-    return mesh;
-  });
-  owned.push(bagGeo);
-  sign(label('Baggage Claim', '수하물 찾는 곳', 7.2, 1.5), 7.2, 1.5, 0, 3.5, -17.6, 0);
+  const bagGeo = new THREE.BoxGeometry(0.78, 0.48, 0.52);
+  const bagMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const bagCols = ['#a84438', '#2f5f9a', '#3e3a36', '#d0a84e', '#4d8060', '#7b5a91'];
+  const bags = new THREE.InstancedMesh(bagGeo, bagMat, bagCols.length);
+  bags.name = 'bro-baggage-bags';
+  bags.frustumCulled = false;
+  const handleGeo = new THREE.BoxGeometry(0.28, 0.1, 0.08);
+  const handles = new THREE.InstancedMesh(handleGeo, mat('#22262b'), bagCols.length);
+  handles.frustumCulled = false;
+  const bagDummy = new THREE.Object3D();
+  bagCols.forEach((c, i) => bags.setColorAt(i, new THREE.Color(c)));
+  root.add(bags, handles);
+  owned.push(bagGeo, bagMat, handleGeo);
+  sign(label('Baggage Claim', '수하물 찾는 곳', 7.2, 1.5), 5.6, 1.4, 0, 3.65, -22.0, 0);
+  for (const x of [-2.4, 2.4]) box(x, 4.53, -22.02, 0.04, 0.3, 0.04, '#8a8f96');
+  box(-5.4, 0.9, -20, 0.5, 1.8, 3.0, '#e4dccb', true);
   let beltT = 0;
 
   // 출구 벽, 가운데 문
-  box(-8.4, 2.4, -32.2, 11.2, 4.8, 0.4, '#f6f1e6', true);
-  box(8.4, 2.4, -32.2, 11.2, 4.8, 0.4, '#f6f1e6', true);
-  sign(label('ARRIVALS EXIT', '도착 출구', 6.2, 1.4), 5.4, 1.2, 0, 5.5, -31.9, 0);
+  facade(-14.0, -2.8, -32.2);
+  facade(2.8, 14.0, -32.2);
+  box(0, 4.3, -32.2, 5.6, 1.0, 0.4, '#f6f1e6');
+  sign(label('ARRIVALS EXIT', '도착 출구', 6.2, 1.4), 4.0, 0.9, 0, 4.25, -31.98, 0);
+  sign(label('BRO', 'Brownsville / South Padre Island International Airport', 14, 3.2), 5.6, 1.05, 0, 4.5, -32.46, Math.PI);
 
   // 바깥 승차장, 출구 캐노피, 짧은 도로
   box(0, 0.05, -40, 36, 0.06, 16, '#cfc6b2');
   box(0, 0.07, -48, 8, 0.04, 32, '#5c6168');
-  box(0, 3.5, -37.2, 16, 0.22, 9.2, '#f4efe4');
-  for (const x of [-7.2, 7.2]) for (const z of [-33.4, -41]) box(x, 1.75, z, 0.32, 3.5, 0.32, '#e7e0d2', true);
-  sign(label('SHUTTLE · TAXI', 'Starbase · 요금 0 bum', 6.4, 1.5), 4.6, 1.05, 0, 3.05, -32.5, 0);
-  const shuttle = createTaxi('white');
-  shuttle.position.set(O.x + 4.6, 0.05, O.z - 40.2);
+  box(0, 3.85, -37.2, 16, 0.22, 9.6, '#f4efe4');
+  box(0, 3.83, -42.0, 16.1, 0.36, 0.12, '#234f7c');
+  for (const x of [-7.2, 7.2]) for (const z of [-33.4, -41]) box(x, 1.88, z, 0.32, 3.76, 0.32, '#e7e0d2', true);
+  box(0, 3.73, -37.2, 15.9, 0.02, 9.5, '#fbf8f1');
+  for (const x of [-4, 0, 4]) box(x, 3.71, -37.2, 0.35, 0.02, 7.5, '#fffdf2');
+  // 출구 캐노피 아래 승차 안내판 (양쪽에서 읽힘)
+  const pickupX = -3.1, pickupZ = -40.8;
+  for (const x of [pickupX - 1.25, pickupX + 1.25]) box(x, 1.85, pickupZ, 0.08, 3.7, 0.08, '#6f7780');
+  box(pickupX, 2.65, pickupZ, 2.8, 1.15, 0.12, '#0d2c5c');
+  const pickupTex = canvasTexture(1024, 400, (g, w, h) => {
+    g.fillStyle = '#0d2c5c'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 112px sans-serif'; g.fillText('SHUTTLE · TAXI', w / 2, h * 0.32, w - 60);
+    g.font = 'bold 66px sans-serif'; g.fillStyle = '#ffd23f'; g.fillText('Starbase · 요금 0 bum', w / 2, h * 0.72, w - 60);
+  });
+  sign(pickupTex, 2.7, 1.05, pickupX, 2.65, pickupZ + 0.07, 0);
+  sign(pickupTex, 2.7, 1.05, pickupX, 2.65, pickupZ - 0.07, Math.PI);
+
+  const shuttle = new THREE.Group();
+  shuttle.name = 'bro-shuttle';
+  const taxi = createTaxi('orange');
+  reusedTaxis.push(taxi);
+  taxi.scale.setScalar(1.3);
+  shuttle.add(taxi);
+  shuttle.position.set(O.x + 2.8, 0.08, O.z - 39.5);
   shuttle.rotation.y = Math.PI;
   root.add(shuttle);
-  block(2.0, 5.4, -40.4, -38.0);
+  block(1.6, 4.0, -42.6, -36.4);
 
   // 주차장
-  box(30, 0.04, -46, 26, 0.03, 22, '#6a6e74');
-  for (let i = 0; i < 7; i++) box(20 + i * 3.2, 0.06, -42, 0.12, 0.01, 5.2, '#ece7da');
-  for (let i = 0; i < 4; i++) {
-    const car = createTaxi('silver');
-    car.position.set(O.x + 21.6 + i * 3.2, 0.05, O.z - 42);
-    root.add(car);
+  for (const side of [-1, 1]) {
+    box(side * 30, 0.04, -46, 26, 0.03, 22, '#6a6e74');
+    for (let i = 0; i < 7; i++) box(side * (20 + i * 3.2), 0.065, -42, 0.12, 0.01, 5.2, '#ece7da');
+    ['#b23a3a', '#d9d4c8', '#2f4d73', '#4d6b52', '#3d3d3d'].forEach((c, i) => {
+      const car = createParkedCar(c);
+      car.position.set(O.x + side * (21.6 + i * 3.2), 0.05, O.z - 42);
+      root.add(car);
+      parkedCars.push(car);
+      block(side * (21.6 + i * 3.2) - 0.9, side * (21.6 + i * 3.2) + 0.9, -44.2, -39.8);
+    });
   }
 
   // 야자수
@@ -287,7 +383,8 @@ export function createBroZone({ scene }) {
   const palms = [];
   for (let i = 0; i < 8; i++) palms.push([-24 - (i % 2) * 4, 20 - i * 7]);
   for (let i = 0; i < 6; i++) palms.push([24 + (i % 2) * 3, 16 - i * 8]);
-  for (let i = 0; i < 5; i++) palms.push([-18 + i * 9, -58]);
+  for (let i = 0; i < 6; i++) palms.push([-12 + i * 4.8, -60 - (i % 2) * 3]);
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) palms.push([side * (11 + i * 5), 17.5]);
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palms.length);
   const fronds = new THREE.InstancedMesh(frondGeo, frondMat, palms.length * 5);
   const mtx = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1);
@@ -305,24 +402,104 @@ export function createBroZone({ scene }) {
   });
   root.add(trunks, fronds);
 
+  // 마른 풀과 남부 텍사스의 낮은 관목
+  const tuftGeo = new THREE.ConeGeometry(0.32, 0.75, 4);
+  const shrubGeo = new THREE.IcosahedronGeometry(0.75, 0);
+  owned.push(tuftGeo, shrubGeo);
+  const tuftSpots = [], shrubSpots = [];
+  let seed = 17;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 1200 && tuftSpots.length < 360; i++) {
+    const x = -100 + rnd() * 200, z = -100 + rnd() * 150;
+    if (Math.abs(x) < 16 && z > -49 && z < 16) continue;
+    if (z > 11 && z < 61 && Math.abs(x) < 62) continue;
+    if (Math.abs(x) < 5 && z < -30) continue;
+    if (Math.abs(x) > 16 && Math.abs(x) < 44 && z > -58 && z < -34) continue;
+    tuftSpots.push([x, z]);
+    if (tuftSpots.length % 6 === 0) shrubSpots.push([x + 0.8, z + 0.5]);
+  }
+  const tufts = new THREE.InstancedMesh(tuftGeo, mat('#ffffff'), tuftSpots.length * 3);
+  tuftSpots.forEach(([x, z], i) => {
+    for (let k = 0; k < 3; k++) {
+      qq.setFromEuler(new THREE.Euler((k - 1) * 0.35, rnd() * 3, (rnd() - 0.5) * 0.6));
+      const size = 0.7 + rnd() * 1.1;
+      mtx.compose(new THREE.Vector3(O.x + x + (k - 1) * 0.2, 0.3, O.z + z), qq, sc.set(size, size, size));
+      tufts.setMatrixAt(i * 3 + k, mtx);
+      tufts.setColorAt(i * 3 + k, new THREE.Color(['#cbb778', '#a58e50', '#d6c48d', '#9d9258'][(i + k) % 4]));
+    }
+  });
+  const shrubs = new THREE.InstancedMesh(shrubGeo, mat('#8b8b4d'), shrubSpots.length);
+  shrubSpots.forEach(([x, z], i) => {
+    const size = 0.6 + rnd() * 0.9;
+    mtx.compose(new THREE.Vector3(O.x + x, 0.3 * size, O.z + z), qq.identity(), sc.set(size * 1.3, size * 0.7, size));
+    shrubs.setMatrixAt(i, mtx);
+  });
+  root.add(tufts, shrubs);
+
+  // 지붕 아래에서도 실내가 어둡게 보이지 않도록 벽·천장을 밝게 유지
+  const bright = new Set(['f6f1e6', 'f8f4ea', 'e9e2d2', 'f3efe6', 'fbf8f1', 'fffdf2', 'f1ebdd', 'f5f0e5', 'e5d9c2', 'e3d6bd', 'd9e5ef']);
+  for (const o of root.children) {
+    if (!o.isMesh || Array.isArray(o.material) || !o.material?.isMeshLambertMaterial || o.material.transparent || o.material.map) continue;
+    if (bright.has(o.material.color.getHexString())) {
+      const m = new THREE.MeshBasicMaterial({ color: o.material.color });
+      o.material = m;
+      owned.push(m);
+    }
+  }
+
+  const baseDome = scene.getObjectByName('sky-dome');
+  const domeVisible = baseDome ? baseDome.visible : null;
+  if (baseDome) baseDome.visible = false;
+
   let cbpOpen = false;
   return {
     root, blockers, shuttle,
     update(dt) {
       beltT += dt;
-      beltTex.offset.x = (beltTex.offset.x - dt * 0.35) % 1;
-      const span = 8.4;
-      bags.forEach((b, i) => {
-        let x = -3.6 + i * 1.8 + beltT * 0.7;
-        x = ((x + 4.2) % span + span) % span - 4.2;
-        b.position.x = O.x + x;
-      });
+      beltTex.offset.x = (beltTex.offset.x - dt * 0.3) % 1;
+      // 타원형 컨베이어를 따라 가방이 계속 돈다
+      const straight = 7.4, radius = 0.62;
+      const arc = Math.PI * radius;
+      const total = straight * 2 + arc * 2;
+      for (let i = 0; i < bagCols.length; i++) {
+        let d = ((beltT * 0.8 + (i * total) / bagCols.length) % total);
+        let x, z, ry;
+        if (d < straight) { x = -straight / 2 + d; z = radius; ry = 0; }
+        else if ((d -= straight) < arc) { const t = d / radius; x = straight / 2 + Math.sin(t) * radius; z = Math.cos(t) * radius; ry = t; }
+        else if ((d -= arc) < straight) { x = straight / 2 - d; z = -radius; ry = Math.PI; }
+        else { d -= straight; const t = d / radius; x = -straight / 2 - Math.sin(t) * radius; z = -Math.cos(t) * radius; ry = Math.PI + t; }
+        bagDummy.position.set(O.x + x, 1.09, O.z - 20 + z);
+        bagDummy.rotation.set(0, ry, 0);
+        bagDummy.updateMatrix();
+        bags.setMatrixAt(i, bagDummy.matrix);
+        bagDummy.position.y = 1.38;
+        bagDummy.updateMatrix();
+        handles.setMatrixAt(i, bagDummy.matrix);
+      }
+      bags.instanceMatrix.needsUpdate = true;
+      handles.instanceMatrix.needsUpdate = true;
     },
     insideTerminal(x, z) {
       return x > O.x - 14.0 && x < O.x + 14.0 && z < O.z + 14.0 && z > O.z - 32.0;
     },
     clampCamera(camPos, playerPos) {
-      if (!this.insideTerminal(playerPos.x, playerPos.z)) return false;
+      if (!this.insideTerminal(playerPos.x, playerPos.z)) {
+        // 출구 캐노피를 가로지르는 카메라만 캐노피 아래로 내린다
+        const eyeY = playerPos.y + 1.6;
+        if (eyeY < 3.7 && camPos.y > 3.35) {
+          for (let i = 1; i <= 20; i++) {
+            const t = i / 20;
+            const x = playerPos.x + (camPos.x - playerPos.x) * t - O.x;
+            const y = eyeY + (camPos.y - eyeY) * t;
+            const z = playerPos.z + (camPos.z - playerPos.z) * t - O.z;
+            if (Math.abs(x) < 8.2 && z < -32.2 && z > -42.2 && y > 3.35 && y < 4.3) {
+              camPos.y = 3.35;
+              break;
+            }
+          }
+        }
+        return false;
+      }
       camPos.x = Math.min(O.x + 13.5, Math.max(O.x - 13.5, camPos.x));
       camPos.z = Math.min(O.z + 13.5, Math.max(O.z - 31.5, camPos.z));
       camPos.y = Math.min(4.35, Math.max(0.6, camPos.y));
