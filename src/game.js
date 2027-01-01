@@ -3170,7 +3170,7 @@ function frameBody() {
     player.userData.phoneOpen = handset.open;
     player.userData.jumpY = jumpY;
     player.userData.emote = myEmote;
-    player.userData.sit = ride?.active ? 'bench' : mySit; // [ride] 버스·택시 좌석
+    player.userData.sit = ride?.active || player.userData.cabinSit ? 'bench' : mySit; // [ride] 버스·택시 좌석 · [incheon-cabin] 기내 좌석
   corridor?.cityhall?.setPlayerPos?.(player.position.x, player.position.z);
     player.userData.afk = ride?.active ? false : myAfk;
     player.userData.umbrella = umbrellas.umbrellaTheme || '';
@@ -3308,6 +3308,7 @@ function frameBody() {
     }
     const camFloor = terrain ? 1.2 + (Number.isFinite(camH) ? camH : 0) : 0.45;
     camera.position.set(camX, Math.max(camFloor, eye + dist * sp), camZ);
+    corridor?.incheon?.clampCabinCamera?.(camera.position, P); // [incheon-cabin] 기내 안에서는 카메라를 객실 안에 둔다
     underpass?.clampCamera(camera.position, P); // [depot-underpass] 덮인 터널 안이면 카메라를 터널 부피 안에 가둠
     camera.lookAt(P.x - bx * aim * cp, eye - aim * sp, P.z - bz * aim * cp); // [terrain] 시선 기준 높이는 P.y + 1.6
     sun.target.position.copy(P);

@@ -8,6 +8,7 @@ import { syncLandmarkDormant } from './lazyLandmarks.js';
 import { fitFont, instancedBoxes, skyGlassTexture } from './incheonDetails.js';
 import { addIncheonRoads } from './incheonRoads.js';
 import { incheonDepEnabled, readPass, DEP_GATES, DEP_LAYOUT } from './incheonPass.js';
+import { incheonCabinEnabled, cabinAxis, CABIN, hideAircraftInsideCabin } from './incheonCabin.js';
 import {
   INCHEON_T1, INCHEON_BOUNDS, INCHEON_Y1, INCHEON_Y3, INCHEON_DROP_3F, INCHEON_BUS_9A, INCHEON_SPAWN, incheonLocal,
 } from './incheonFlags.js';
@@ -291,6 +292,7 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
       airsideLoading = null;
       if (interior !== owner) return null;
       airside = m.createIncheonAirside({ parent: root, mobile });
+      if (cabin && !cabin.restoreShell) cabin.restoreShell = hideAircraftInsideCabin(airside.root, DEP_GATES.find((g) => g.gate === cabinGate));
       return airside;
     }, (e) => {
       airsideLoading = null; airsideRetry = performance.now() + 5000;
@@ -300,7 +302,31 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
   }
   function dropAirside() {
     if (!airside) return;
+    cabin?.restoreShell?.();
+    if (cabin) cabin.restoreShell = null;
     airside.dispose(); airside = null;
+  }
+  const cabinOn = dep && incheonCabinEnabled();
+  let cabin = null, cabinLoading = null, cabinRetry = 0, cabinGate = '';
+  function ensureCabin(gate, seat) {
+    if (!cabinOn || cabin || cabinLoading || performance.now() < cabinRetry) return cabinLoading;
+    cabinLoading = import('./incheonCabin.js').then((m) => {
+      cabinLoading = null;
+      if (!interior) return null;
+      cabin = m.createIncheonCabin({ parent: root, gate, seat });
+      cabinGate = gate.gate;
+      cabin.restoreShell = hideAircraftInsideCabin(airside?.root, gate);
+      return cabin;
+    }, (e) => {
+      cabinLoading = null; cabinRetry = performance.now() + 5000;
+      console.warn('[incheon] cabin', e); return null;
+    });
+    return cabinLoading;
+  }
+  function dropCabin() {
+    if (!cabin) return;
+    cabin.restoreShell?.();
+    cabin.dispose(); cabin = null; cabinGate = '';
   }
   function tickAirside(dt, lx, lz, y) {
     if (!dep) return;
@@ -310,6 +336,13 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
     if (near && d < 55) void ensureAirside();
     else if (y < Y3 - 3 || d > 120) dropAirside();
     airside?.update(dt);
+    if (!cabinOn) return;
+    const pass = readPass();
+    const gate = pass && !pass.used ? DEP_GATES.find((g) => g.gate === pass.gate) : null;
+    const nearBridge = !!gate && y > Y3 - 3 && lz < -62 && lz > -122 && Math.abs(lx - gate.x) < 16;
+    if (nearBridge) void ensureCabin(gate, pass.seat);
+    else if (!nearBridge && (y < Y3 - 3 || lz > -48 || !gate || (gate && Math.abs(lx - gate.x) > 36))) dropCabin();
+    cabin?.update(dt, false);
   }
 
   const localHit = (list, lx, lz, r) => list.some((b) => lx > b.x0 - r && lx < b.x1 + r && lz > b.z0 - r && lz < b.z1 + r);
@@ -320,6 +353,14 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
     const onDeck = lx >= DECK.x0 && lx <= DECK.x1 && lz >= DECK.z0 && lz <= DECK.z1;
     const inHall = lx >= -HALF_L && lx <= HALF_L && lz >= ZA && lz <= ZF;
     if ((onDeck || inHall) && refY > Y3 - 3) return Y3;
+    if (cabinOn && refY > Y3 - 3 && lz < ZA + 0.6 && lz > CABIN.rearZ - 1) {
+      for (const g of DEP_GATES) {
+        const ax = cabinAxis(g.x);
+        if (Math.abs(lx - g.x) < 2.4 && lz > -96.2) return Y3; // 탑승교
+        if (lx > ax + CABIN.halfW - 0.3 && lx < g.x + 0.6 && Math.abs(lz - CABIN.doorZ) < 1.4) return Y3; // 출입문
+        if (Math.abs(lx - ax) < CABIN.halfW + 0.3 && lz < CABIN.frontZ + 0.4) return Y3; // 기내
+      }
+    }
     return Y1;
   }
   const unregSurface = terrain?.addGroundSurface?.((x, z, refY) => surfaceY(x, z, refY));
@@ -344,6 +385,7 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
   }
   function dropInterior() {
     interiorGen++;
+    dropCabin();
     dropAirside();
     if (!interior) return;
     interior.dispose(); interior = null; interiorBlockers = [];
@@ -375,14 +417,40 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
         if (lx > b.x0 - r && lx < b.x1 + r && lz > b.z0 - r && lz < b.z1 + r) return true;
       }
       if (interior && on3 && localHit(interiorBlockers, lx, lz, r)) return true;
+      if (cabin && on3 && localHit(cabin.blockers, lx, lz, r || 0)) return true;
       return false;
     },
     get interior() { return interior; },
     get airside() { return airside; },
     loadAirside: () => ensureAirside(),
+    get cabin() { return cabin; },
+    clampCabinCamera(camPos, playerPos) {
+      if (!cabin || !camPos || !playerPos) return;
+      const [lx, lz] = incheonLocal(playerPos.x, playerPos.z);
+      if (lz > -74 || lz < CABIN.rearZ - 2 || playerPos.y < Y3 - 2) return;
+      const g = DEP_GATES.find((o) => o.gate === cabinGate) || DEP_GATES[0];
+      const ax = cabinAxis(g.x);
+      const cx = camPos.x - T.x, cz = camPos.z - T.z;
+      const inBridge = Math.abs(cx - g.x) < 2.6 && cz > -96.2 && cz < -73.2;
+      const inDoor = cx > ax && cx < g.x + 0.8 && Math.abs(cz - CABIN.doorZ) < 1.6;
+      const inCab = Math.abs(cx - ax) < CABIN.halfW + 0.4 && cz < CABIN.frontZ + 0.6 && cz > CABIN.rearZ - 0.4;
+      if (!inBridge && !inDoor && !inCab && !(lz < -73.5)) return;
+      if (inCab || (!inBridge && !inDoor)) {
+        camPos.x = T.x + Math.max(ax - CABIN.halfW + 0.25, Math.min(ax + CABIN.halfW - 0.25, cx));
+        camPos.z = T.z + Math.max(CABIN.rearZ + 0.3, Math.min(CABIN.frontZ - 0.3, cz));
+      } else if (inBridge) {
+        camPos.x = T.x + Math.max(g.x - 1.7, Math.min(g.x + 1.7, cx));
+      }
+      camPos.y = Math.max(Y3 + 0.9, Math.min(Y3 + 1.85, camPos.y));
+    },
+    loadCabin: () => {
+      const pass = readPass();
+      const gate = pass ? DEP_GATES.find((g) => g.gate === pass.gate) : null;
+      return gate ? ensureCabin(gate, pass.seat) : null;
+    },
     tickPlayer(dt, player) {
       lastP = player?.position || null; if (!lastP) return;
-      if (!syncLandmarkDormant(root, distBox(B, lastP.x, lastP.z))) { dropAirside(); if (interior && distBox(B, lastP.x, lastP.z) > 3200) dropInterior(); return; }
+      if (!syncLandmarkDormant(root, distBox(B, lastP.x, lastP.z))) { dropCabin(); dropAirside(); if (interior && distBox(B, lastP.x, lastP.z) > 3200) dropInterior(); return; }
       const d = Math.hypot(lastP.x - T.x, lastP.z - T.z);
       if (d < 420) void ensureInterior();
       else if (d > 620) dropInterior();

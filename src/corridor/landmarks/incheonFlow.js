@@ -1,6 +1,7 @@
 // [incheon-dep] 출국 진행 — 체크인 → 보안검색 → 출국심사 → 면세구역 → 탑승구 → 탑승교 → 스타베이스.
 import { INCHEON_T1 as T, INCHEON_Y3 as Y } from './incheonFlags.js';
 import { DEP_GATES, DEP_LAYOUT as L, readPass, issuePass, updatePass, gateOf, passHtml, escapeHtml } from './incheonPass.js';
+import { incheonCabinEnabled, cabinAxis, seatSpot, CABIN } from './incheonCabin.js';
 
 const LETTERS = 'ABCDEFGHIJKLM';
 const COUNTDOWN = 30;
@@ -26,6 +27,12 @@ const CSS = `
 #incheon-dep .id-panel .id-action { width:100%; padding:10px 18px; }
 #incheon-dep .id-bar { height:7px; background:#ffffff2e; border-radius:9px; overflow:hidden; margin-top:8px; }
 #incheon-dep .id-bar i { display:block; height:100%; background:#ffd23f; }
+#incheon-dep .id-flight { position:absolute; top:118px; left:50%; transform:translateX(-50%); width:min(420px, calc(100vw - 24px)); pointer-events:auto; padding:10px 14px 12px; border-radius:16px; background:#0e2450f0; color:#fff; box-shadow:0 6px 20px #0005; text-align:center; }
+#incheon-dep .id-flight .route { font-weight:900; font-size:15px; letter-spacing:.04em; }
+#incheon-dep .id-flight .meta { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:13px; font-weight:800; color:#d5e3fa; }
+#incheon-dep .id-flight .belt { margin-top:4px; color:#ffd23f; font-size:13px; font-weight:900; }
+#incheon-dep .id-flight button { margin-top:8px; padding:8px 16px; border-radius:12px; background:#ffd23f; color:#13264a; font-size:14px; font-weight:900; }
+#incheon-dep .id-land { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#0a1c3ccc; color:#fff; font-size:28px; font-weight:900; letter-spacing:.02em; }
 #incheon-dep .id-shade { position:absolute; inset:0; pointer-events:auto; background:#07142f88; display:flex; align-items:center; justify-content:center; padding:12px; }
 #incheon-dep .id-card { width:min(460px,100%); max-height:100%; overflow:auto; background:#fff8e8; border:3px solid #fff; border-radius:24px; padding:18px; box-shadow:0 8px 0 #12306e,0 18px 40px #0006; animation:id-pop .2s ease-out; }
 @keyframes id-pop { from { transform:translateY(12px) scale(.97); opacity:0 } to { transform:none; opacity:1 } }
@@ -65,13 +72,17 @@ function activePass() {
 export function createIncheonFlow(ctx) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   const el = document.createElement('div'); el.id = 'incheon-dep';
-  el.innerHTML = '<div class="id-steps" hidden></div><div class="id-toast" role="status" aria-live="polite" hidden></div><div class="id-dock"><div class="id-panel" hidden></div><button type="button" class="id-action" hidden></button></div><div class="id-shade" hidden></div>';
+  el.innerHTML = '<div class="id-steps" hidden></div><div class="id-toast" role="status" aria-live="polite" hidden></div><div class="id-flight" hidden></div><div class="id-land" hidden>착륙 중…</div><div class="id-dock"><div class="id-panel" hidden></div><button type="button" class="id-action" hidden></button></div><div class="id-shade" hidden></div>';
   document.body.appendChild(el);
   const stepsEl = el.querySelector('.id-steps'), toastEl = el.querySelector('.id-toast');
+  const flightEl = el.querySelector('.id-flight'), landEl = el.querySelector('.id-land');
+  const cabinOn = incheonCabinEnabled();
+  const FLIGHT_SEC = 90;
   const panel = el.querySelector('.id-panel'), action = el.querySelector('.id-action'), shade = el.querySelector('.id-shade');
   if (ctx.mobile) el.querySelector('.id-dock').classList.add('mobile');
 
   let modal = null, seq = null;
+  let inCabin = false, seated = false, flightT = 0, landing = 0, announced = '';
   let toastUntil = 0, denyAt = 0, countdown = null, seatType = 'window';
   let lastStep = -1, lastAction = '', lastPanel = '', disposed = false;
   let savedCam = null;
@@ -192,19 +203,114 @@ export function createIncheonFlow(ctx) {
       toast('탑승구 ' + g.gate + '번으로 이동해 주세요', true); return;
     }
     countdown = null;
-    begin('boarding', [
+    const list = [
       walk(g.x, -69.5, '탑승구 ' + g.gate + ' · 탑승권 확인', 4.5),
       wait(0.55, '탑승권 확인 완료'),
       walk(g.x, -75, '탑승교로 이동합니다', 3.6),
       walk(g.x, -93.5, '탑승구 ' + g.gate + ' · 탑승교 이동 중', 4.8),
-      { type: 'end', fn: () => {
+    ];
+    if (cabinOn) {
+      void airport()?.loadCabin?.();
+      const ax = cabinAxis(g.x);
+      list.push(
+        walk(ax, -93.5, '항공기 문으로 들어갑니다', 2.2),
+        walk(ax, -95.4, '기내 · 좌석 ' + p.seat + '을 찾아가세요', 2.0),
+        { type: 'end', fn: () => {
+          finishSeq();
+          inCabin = true;
+          toast('좌석 ' + p.seat + '으로 가서 앉으세요');
+        } },
+      );
+    } else {
+      list.push({ type: 'end', fn: () => {
         seq.kind = 'flight';
         seq.speed = 0;
-        // 비행 화면으로 넘어가기 전 이동 잠금을 유지한다
         el.hidden = true;
         ctx.fly(p);
-      } },
-    ]);
+      } });
+    }
+    begin('boarding', list);
+  }
+
+  function cabinApi() { return airport()?.cabin || null; }
+
+  function nearSeat() {
+    const p = activePass();
+    if (!p || !inCabin || seated) return null;
+    const g = gateOf(p);
+    const sp = seatSpot(g.x, p.seat);
+    const [x, z] = local();
+    if (Math.hypot(x - sp.aisleX, z - sp.z) < 1.15 && Math.abs(x - sp.aisleX) < 0.55) return sp;
+    return null;
+  }
+
+  function sitDown() {
+    const p = activePass();
+    const sp = nearSeat();
+    if (!p || !sp) return;
+    const pl = ctx.player();
+    pl.position.set(T.x + sp.x, Y, T.z + sp.z);
+    pl.rotation.y = 0;
+    pl.userData.cabinSit = true;
+    pl.userData.sit = 'bench';
+    seated = true;
+    flightT = 0;
+    landing = 0;
+    announced = 'belt';
+    cabinApi()?.setBelt(true);
+    cabinApi()?.setPhase('takeoff');
+    toast('좌석벨트를 매 주세요 · 곧 이륙합니다');
+    flightEl.hidden = false;
+  }
+
+  function beginLanding(short) {
+    if (landing > 0 || seq?.kind === 'flight') return;
+    landing = short ? 2.4 : 3.2;
+    landEl.hidden = false;
+    landEl.textContent = short ? '착륙 중…' : '곧 착륙합니다';
+    cabinApi()?.setPhase('landing');
+    toast(short ? '착륙 중입니다' : '곧 착륙합니다. 좌석벨트를 매 주세요');
+  }
+
+  function finishFlight() {
+    const p = activePass();
+    seq = { kind: 'flight', list: [], i: 0, t: 0, started: true, label: '', speed: 0 };
+    landEl.hidden = true;
+    flightEl.hidden = true;
+    el.hidden = true;
+    ctx.player().userData.cabinSit = false;
+    ctx.fly(p);
+  }
+
+  function flightPhase(t) {
+    const u = t / FLIGHT_SEC;
+    if (u < 0.18) return 'takeoff';
+    if (u < 0.62) return 'clouds';
+    if (u < 0.88) return 'ocean';
+    return 'landing';
+  }
+
+  function altitudeAt(t) {
+    const u = Math.max(0, Math.min(1, t / FLIGHT_SEC));
+    if (u < 0.18) return Math.round(11000 * (u / 0.18));
+    if (u < 0.86) return 11000;
+    return Math.round(11000 * (1 - (u - 0.86) / 0.14));
+  }
+
+  function renderFlight() {
+    if (!seated || landing > 0) { if (!seated) flightEl.hidden = true; return; }
+    flightEl.hidden = false;
+    const left = Math.max(0, FLIGHT_SEC - flightT);
+    const pct = Math.round(100 * Math.min(1, flightT / FLIGHT_SEC));
+    if (!flightEl.querySelector('[data-dep=instant]')) {
+      flightEl.innerHTML = '<div class="route">ICN → BRO</div><div class="id-bar"><i></i></div>'
+        + '<div class="meta"><span data-left></span><span data-alt></span></div>'
+        + '<div class="belt">좌석벨트 착용</div>'
+        + '<button type="button" data-dep="instant">바로 도착</button>';
+    }
+    flightEl.querySelector('.id-bar i').style.width = pct + '%';
+    flightEl.querySelector('[data-left]').textContent = '남은 비행 ' + Math.ceil(left) + '초';
+    flightEl.querySelector('[data-alt]').textContent = '고도 ' + altitudeAt(flightT).toLocaleString('en-US') + ' m';
   }
 
   function context() {
@@ -226,6 +332,7 @@ export function createIncheonFlow(ctx) {
       }
       return null;
     }
+    if (inCabin && !seated && nearSeat()) return { type: 'sit', label: '앉기' };
     if (z <= L.securityZ && p?.stage === 'airside') {
       const g = gateOf(p);
       if (Math.abs(x - g.x) <= 5 && z <= -60 && z >= -73.5) return { type: 'board', gate: g, label: '탑승하기' };
@@ -238,7 +345,8 @@ export function createIncheonFlow(ctx) {
   function interact() {
     const c = context();
     if (!c || seq || modal) return false;
-    if (c.type === 'checkin') renderCheckin(c.counter);
+    if (c.type === 'sit') sitDown();
+    else if (c.type === 'checkin') renderCheckin(c.counter);
     else if (c.type === 'security') startSecurity();
     else if (c.type === 'board') startBoarding();
     else if (c.type === 'other') toast(c.label, true);
@@ -264,6 +372,7 @@ export function createIncheonFlow(ctx) {
       closeModal();
       ctx.openWallet();
     } else if (d === 'board') startBoarding();
+    else if (d === 'instant') beginLanding(true);
     else if (btn === action) interact();
   });
   for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend']) {
@@ -327,7 +436,7 @@ export function createIncheonFlow(ctx) {
   }
 
   return {
-    get busy() { return !!seq || !!modal; },
+    get busy() { return !!seq || !!modal || seated || landing > 0; },
     get walking() { return !!seq; },
     onKey(e) {
       if (disposed) return false;
@@ -350,6 +459,32 @@ export function createIncheonFlow(ctx) {
       lastP = now;
       if (toastUntil && now > toastUntil) { toastEl.hidden = true; toastUntil = 0; }
       if (seq?.kind === 'flight') return;
+      if (landing > 0) {
+        landing -= dt;
+        landEl.hidden = false;
+        if (landing <= 0) finishFlight();
+        return;
+      }
+      if (seated) {
+        flightT += dt;
+        const ph = flightPhase(flightT);
+        cabinApi()?.setPhase(ph);
+        cabinApi()?.update(dt, true);
+        if (announced === 'belt' && flightT > 4) { announced = 'takeoff'; toast('곧 이륙합니다. 좌석벨트를 매 주세요'); }
+        if (flightT >= FLIGHT_SEC) beginLanding(false);
+        renderFlight();
+        const cam = ctx.cam;
+        const p = activePass();
+        const sp = p ? seatSpot(gateOf(p).x, p.seat) : null;
+        const wantYaw = sp?.letter === 'A' ? -0.85 : sp?.letter === 'D' ? 0.85 : 0;
+        cam.yaw += (wantYaw - cam.yaw) * Math.min(1, dt * 2);
+        cam.dist += (2.2 - cam.dist) * Math.min(1, dt * 3);
+        ctx.player().userData.cabinSit = true;
+        stepsEl.hidden = true;
+        panel.hidden = true;
+        action.hidden = true;
+        return;
+      }
       const a = airport();
       if (!ctx.active() || !inside() || !a) {
         if (seq) {

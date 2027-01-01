@@ -167,6 +167,9 @@ export function wrapLandmark(meta) {
     get interior() { return impl?.interior; },
     get airside() { return impl?.airside; }, // [incheon-dep]
     loadAirside: () => impl?.loadAirside?.() ?? null, // [incheon-dep]
+    get cabin() { return impl?.cabin; }, // [incheon-cabin]
+    loadCabin: () => impl?.loadCabin?.() ?? null, // [incheon-cabin]
+    clampCabinCamera: (...a) => impl?.clampCabinCamera?.(...a), // [incheon-cabin]
     get city() { return impl?.city; },
     get library() { return impl?.library; },
     get root() { return impl?.root; },

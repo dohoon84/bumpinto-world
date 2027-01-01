@@ -172,8 +172,8 @@ export function createIncheonAirside({ parent, mobile = false }) {
         products.push([x, Y + 1.2, z, 0.3, 0.4, 0.3]);
       }
     }
-    const [ax, az] = P(0, depth / 2 + 0.17);
-    sign(sh.name, 9.6, 1.2, ax, 4.45, az, { bg: sh.bg, ry });
+    const [ax, az] = P(facing === 'south' && cx > 0 ? -4.0 : 0, depth / 2 + 0.17);
+    sign(sh.name, facing === 'south' && cx > 0 ? 7.4 : 9.6, 1.2, ax, 4.45, az, { bg: sh.bg, ry });
     const hw = facing === 'south' ? width / 2 : depth / 2;
     const hd = facing === 'south' ? depth / 2 : width / 2;
     block(cx - hw, cx + hw, cz - hd, cz + hd);
