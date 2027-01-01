@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { GeoBuf, hex3 } from './myeongdongGeo.js';
 import { syncLandmarkDormant } from './lazyLandmarks.js';
+import { fitFont, instancedBoxes, skyGlassTexture } from './incheonDetails.js';
+import { addIncheonRoads } from './incheonRoads.js';
 import {
   INCHEON_T1, INCHEON_BOUNDS, INCHEON_Y1, INCHEON_Y3, INCHEON_DROP_3F, INCHEON_BUS_9A, INCHEON_SPAWN, incheonLocal,
 } from './incheonFlags.js';
@@ -14,36 +16,44 @@ const HALF_L = 180;          // 대표 구간 길이 360 m
 const ZF = 74;               // 육지 쪽(남) 외벽
 const ZA = -74;              // 주기장 쪽(북) 외벽
 const Y3 = INCHEON_Y3, Y1 = INCHEON_Y1;
-const EAVE = 17.5, RISE = 14; // 처마 높이, 가운데 솟음
+const EAVE = 18.2, RISE = 16; // 처마 높이, 가운데 솟음
+const ROOF_T = 1.5;               // 처마 띠 두께
 const DECK = { z0: 74, z1: 106, x0: -200, x1: 200 }; // 3층 출발층 도로 상판
 const DOORS = [-60, 0, 60];   // 3층 출입문 가운데
 const DOOR_W = 9, DOOR_H = 5.2;
 const distBox = (b, x, z) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1));
 
-/** 지붕 높이(로컬): 폭 방향 활 모양 + 길이 방향 끝으로 살짝 낮아짐 */
+/** 지붕 높이(로컬): 길이 방향 세 물결(정면에서 보이는 윤곽) + 폭 방향 활 모양 */
 export function roofY(lx, lz) {
   const u = Math.max(-1, Math.min(1, lx / HALF_L)), v = Math.max(-1, Math.min(1, lz / ZF));
-  return EAVE + RISE * Math.cos((v * Math.PI) / 2) ** 1.2 - 3.2 * u * u;
+  const p = (u + 1) / 2;
+  const wave = (0.5 - 0.5 * Math.cos(p * Math.PI * 10)) ** 0.7;
+  const center = Math.exp(-((lx / 40) ** 4));
+  return EAVE + Math.max(5.2 * wave, 8.0 * center) + RISE * Math.cos((v * Math.PI) / 2) ** 1.15;
 }
 
-function roofSheet(buf, z0, z1, col, thick = 0.6) {
-  const nx = 40, nz = 12, T = INCHEON_T1;
+function roofSheet(buf, soffit, z0, z1, col, thick = ROOF_T) {
+  const nx = 120, nz = 16, T = INCHEON_T1;
   const P = (i, j, dy) => {
     const lx = -HALF_L - 4 + ((2 * HALF_L + 8) * i) / nx, lz = z0 + ((z1 - z0) * j) / nz;
     return [T.x + lx, roofY(lx, lz) + dy, T.z + lz];
   };
+  const edge = C('#f8fafc'), under = C('#d2dee6');
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-    const a = P(i, j, 0), b = P(i + 1, j, 0), c = P(i + 1, j + 1, 0), d = P(i, j + 1, 0);
-    buf.quad(d, c, b, a, undefined, col);            // 윗면(+y)
-    const a2 = P(i, j, -thick), b2 = P(i + 1, j, -thick), c2 = P(i + 1, j + 1, -thick), d2 = P(i, j + 1, -thick);
-    buf.quad(a2, b2, c2, d2, undefined, C('#d9dde3')); // 아랫면(실내 천장)
+    buf.quad(P(i, j + 1, 0), P(i + 1, j + 1, 0), P(i + 1, j, 0), P(i, j, 0), undefined, col);
+    soffit.quad(P(i, j, -thick), P(i + 1, j, -thick), P(i + 1, j + 1, -thick), P(i, j + 1, -thick), undefined, under);
   }
-  // 가장자리 두께
   for (let i = 0; i < nx; i++) {
-    for (const [j, flip] of [[0, false], [nz, true]]) {
-      const a = P(i, j, 0), b = P(i + 1, j, 0), a2 = P(i, j, -thick), b2 = P(i + 1, j, -thick);
-      if (flip) buf.quad(a, b, b2, a2, undefined, col); else buf.quad(b, a, a2, b2, undefined, col);
+    for (const j of [0, nz]) {
+      buf.quad(P(i, j, 0), P(i + 1, j, 0), P(i + 1, j, -thick), P(i, j, -thick), undefined, edge);
     }
+    if (z1 > 0) {
+      const q = (k, dy) => { const v = P(k, nz, dy); v[2] += 0.04; return v; };
+      buf.quad(q(i, -thick + 0.32), q(i + 1, -thick + 0.32), q(i + 1, -thick + 0.08), q(i, -thick + 0.08), undefined, C('#78a9c9'));
+    }
+  }
+  for (const i of [0, nx]) for (let j = 0; j < nz; j++) {
+    buf.quad(P(i, j, 0), P(i, j + 1, 0), P(i, j + 1, -thick), P(i, j, -thick), undefined, edge);
   }
 }
 
@@ -55,13 +65,19 @@ function canvasTex(w, h, draw) {
 }
 
 function facadeSignTexture() {
-  return canvasTex(2048, 256, (g, w, h) => {
-    g.translate(w, 0); g.scale(-1, 1); // 바깥(+z)에서 보면 좌우가 뒤집혀 보여 미리 뒤집어 그린다
-    g.fillStyle = '#12306e'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#ffd23f'; g.fillRect(0, h - 18, w, 18);
-    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 128px sans-serif'; g.fillText('인천국제공항   제1여객터미널', w / 2 - 120, h / 2 - 6);
-    g.font = 'bold 84px sans-serif'; g.fillStyle = '#bcd6ff'; g.fillText('DEPARTURES  출발', w / 2 + 760, h / 2 - 4);
+  return canvasTex(2048, 320, (g, w, h) => {
+    g.fillStyle = '#0f3478'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, 8);
+    g.fillStyle = '#d7e8f7'; g.fillRect(0, h - 8, w, 8);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff';
+    const ko = '인천국제공항 제1여객터미널';
+    fitFont(g, ko, 150, w - 120);
+    g.fillText(ko, w / 2, 112);
+    const en = 'Incheon International Airport Terminal 1';
+    g.fillStyle = '#e8f3ff';
+    fitFont(g, en, 86, w - 160, '600');
+    g.fillText(en, w / 2, 238);
   });
 }
 
@@ -87,9 +103,13 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
   const root = new THREE.Group(); root.name = 'incheon';
   scene.add(root);
   const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const glassMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
-  const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const owned = [solidMat, glassMat, roofMat];
+  const glassTex = skyGlassTexture();
+  const glassMat = new THREE.MeshBasicMaterial({ map: glassTex, transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide });
+  const lowerGlassMat = new THREE.MeshBasicMaterial({ map: glassTex, color: '#d8e8f2', side: THREE.DoubleSide });
+  const soffitMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const steelMat = new THREE.MeshLambertMaterial({ color: '#f2f5f8', emissive: '#5d646b' });
+  const roofMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#26384a' });
+  const owned = [solidMat, glassTex, glassMat, lowerGlassMat, roofMat, soffitMat, steelMat];
   const tick = async (l) => { if (slicer) await slicer.tick(l); };
 
   // ---------- 땅 ----------
@@ -115,28 +135,23 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
   const s = new GeoBuf({ uv: false, color: true });
   const wx = (lx) => T.x + lx, wz = (lz) => T.z + lz;
   // 아래층(1·2층) 외벽: 돌빛 띠
-  s.box(T.x, Y3 / 2, wz(0), HALF_L * 2, Y3, (ZF - ZA), 0, undefined, C('#cfcabe'));
+  s.box(T.x, Y3 / 2, wz(0), HALF_L * 2, Y3, (ZF - ZA), 0, undefined, C('#284e70'));
   // 3층 바닥 슬래브(실내)
   s.box(T.x, Y3 - 0.15, wz(0), HALF_L * 2 - 1, 0.3, ZF - ZA - 1, 0, undefined, C('#e9e4d8'), 16 | 32);
-  // 양 끝 벽(동·서)
-  for (const ex of [-HALF_L, HALF_L]) s.box(wx(ex), (Y3 + roofY(ex, 0)) / 2, wz(0), 1.2, roofY(ex, 0) - Y3, ZF - ZA, 0, undefined, C('#dfe4ea'));
 
   // 3층 출발층 도로 상판 + 기둥
   s.box(T.x, Y3 - 0.45, wz((DECK.z0 + DECK.z1) / 2), DECK.x1 - DECK.x0, 0.9, DECK.z1 - DECK.z0, 0, undefined, C('#4a4d53'));
-  s.box(T.x, Y3 + 0.01, wz(77.5), DECK.x1 - DECK.x0, 0.04, 7, 0, undefined, C('#cfc8ba'), 16); // 터미널 쪽 인도
   for (let lx = DECK.x0 + 10; lx <= DECK.x1 - 10; lx += 20) for (const lz of [84, 102]) s.box(wx(lx), (Y3 - 0.9) / 2, wz(lz), 1.6, Y3 - 0.9, 1.6, 0, undefined, C('#bfc4ca'));
   // 상판 바깥 난간
   s.box(T.x, Y3 + 0.6, wz(DECK.z1 - 0.3), DECK.x1 - DECK.x0, 1.2, 0.3, 0, undefined, C('#e6e9ee'));
   for (const ex of [DECK.x0, DECK.x1]) s.box(wx(ex), Y3 + 0.6, wz((DECK.z0 + DECK.z1) / 2), 0.3, 1.2, DECK.z1 - DECK.z0, 0, undefined, C('#e6e9ee'));
-  // 3층 도로 차선(점선)
-  for (let lx = DECK.x0 + 4; lx < DECK.x1 - 4; lx += 8) s.box(wx(lx), Y3 + 0.02, wz(90), 4, 0.02, 0.25, 0, undefined, C('#f2f2f2'), 16);
   // 하차 자리 표시
   s.box(wx(INCHEON_DROP_3F.local[0]), Y3 + 0.025, wz(INCHEON_DROP_3F.local[1]), 22, 0.02, 3.4, 0, undefined, C('#3f78c8'), 16);
   // 1층 9A 기둥 표지 자리(작은 받침만 — 정류소는 공항버스 작업에서)
   s.box(wx(INCHEON_BUS_9A.local[0] - 12.5), Y1 + 0.1, wz(101), 0.6, 0.2, 0.6, 0, undefined, C('#e2b93b'));
 
   // 지붕 위 돛대 기둥(경사) — 육지 쪽 처마 앞
-  for (let lx = -160; lx <= 160; lx += 40) {
+  for (const lx of [-160, -120, -80, -34, 34, 80, 120, 160]) {
     const base = new THREE.Vector3(wx(lx), Y3, wz(80)), top = new THREE.Vector3(wx(lx), roofY(lx, ZF) + 7, wz(ZF + 1));
     const dir = top.clone().sub(base), len = dir.length();
     const geo = new THREE.CylinderGeometry(0.35, 0.6, len, 8);
@@ -151,31 +166,60 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
 
   // ---------- 지붕: 곡면 두 장(주기장 쪽 · 육지 쪽) ----------
   const rb = new GeoBuf({ uv: false, color: true });
-  roofSheet(rb, ZA - 6, 0, C('#c5ced8'));
-  roofSheet(rb, 0, ZF + 8, C('#b9c4d0'));
+  const sb = new GeoBuf({ uv: false, color: true });
+  roofSheet(rb, sb, ZA - 6, 0, C('#a8c4d8'));
+  roofSheet(rb, sb, 0, ZF + 8, C('#b4cddd'));
   const roof = new THREE.Mesh(rb.build(), roofMat); roof.name = 'incheon-roof'; root.add(roof);
+  const soffit = new THREE.Mesh(sb.build(), soffitMat); soffit.name = 'incheon-soffit'; root.add(soffit);
   await tick('incheon-roof');
 
-  // ---------- 유리 외벽(3층) ----------
-  const gl = new GeoBuf({ uv: false, color: true });
-  const glassWall = (fixed, a0, a1, axis, col) => {
-    // axis 'x': 벽이 x 방향, z = fixed. 지붕 밑까지 세로 띠로 나눠 윗변을 지붕에 맞춘다.
-    const n = Math.ceil((a1 - a0) / 6);
+  // ---------- 유리 커튼월 ----------
+  const gl = new GeoBuf({ uv: true, color: false });
+  const low = new GeoBuf({ uv: true, color: false });
+  const vertical = [], horizontal = [];
+  const curtain = (axis, fixed, a0, a1, outward) => {
+    const P = (p, y, off = 0) => (axis === 'x' ? [wx(p), y, wz(fixed + outward * off)] : [wx(fixed + outward * off), y, wz(p)]);
+    const top = (p) => (axis === 'x' ? roofY(p, fixed) : roofY(fixed, p)) - ROOF_T;
+    const n = Math.round((a1 - a0) / 3);
+    const put = (list, p, y, sw, sh, sd, off = 0.22) => {
+      const q = P(p, y, off);
+      list.push(axis === 'x' ? [q[0], q[1], q[2], sw, sh, sd] : [q[0], q[1], q[2], sd, sh, sw]);
+    };
     for (let i = 0; i < n; i++) {
       const p0 = a0 + ((a1 - a0) * i) / n, p1 = a0 + ((a1 - a0) * (i + 1)) / n;
-      const top0 = axis === 'x' ? roofY(p0, fixed) - 0.6 : roofY(fixed, p0) - 0.6;
-      const top1 = axis === 'x' ? roofY(p1, fixed) - 0.6 : roofY(fixed, p1) - 0.6;
-      const P = (p, y) => (axis === 'x' ? [wx(p), y, wz(fixed)] : [wx(fixed), y, wz(p)]);
-      gl.quad(P(p0, Y3), P(p1, Y3), P(p1, top1), P(p0, top0), undefined, col);
+      const u0 = (p0 - a0) / 48, u1 = (p1 - a0) / 48;
+      gl.quad(P(p0, Y3), P(p1, Y3), P(p1, top(p1)), P(p0, top(p0)), [u0, 0.28, u1, 1]);
+      low.quad(P(p0, 0.15, 0.08), P(p1, 0.15, 0.08), P(p1, Y3 - 0.9, 0.08), P(p0, Y3 - 0.9, 0.08), [u0, 0, u1, 0.62]);
     }
+    for (let i = 0; i <= n; i++) {
+      const p = a0 + ((a1 - a0) * i) / n;
+      const tp = top(p);
+      const inDoor = axis === 'x' && fixed === ZF && DOORS.some((d) => Math.abs(p - d) < DOOR_W / 2 + 0.3);
+      const y0 = inDoor ? Y3 + DOOR_H + 0.4 : Y3;
+      put(vertical, p, (y0 + tp) / 2, 0.16, tp - y0, 0.32);
+      put(vertical, p, (Y3 - 0.9) / 2, 0.14, Y3 - 0.9, 0.3, 0.25);
+      if (i % 4 === 0) {
+        const b0 = inDoor ? Y3 + DOOR_H + 0.4 : 0;
+        put(vertical, p, (b0 + tp) / 2, 0.65, tp - b0, 1.0, 0.45);
+      }
+      for (const y of [4.2, Y3 + 5.6, Y3 + 8.0, 19.5, 22.5, 25.5, 28.5, 31.5]) {
+        const p1 = a0 + ((a1 - a0) * Math.min(n, i + 1)) / n;
+        if (i === n || top(p) < y || top(p1) < y) continue;
+        put(horizontal, (p + p1) / 2, y, p1 - p, 0.16, 0.32, 0.2);
+      }
+    }
+    for (const y of [0.3, Y3 - 0.5]) put(horizontal, (a0 + a1) / 2, y, a1 - a0, 0.65, 0.7, 0.3);
   };
-  glassWall(ZF, -HALF_L, HALF_L, 'x', C('#9cc4e4'));
-  glassWall(ZA, -HALF_L, HALF_L, 'x', C('#9cc4e4'));
-  // 멀리언(세로 창틀)
-  const mull = new GeoBuf({ uv: false, color: true });
-  for (let lx = -HALF_L; lx <= HALF_L; lx += 6) for (const fz of [ZF + 0.15, ZA - 0.15]) mull.box(wx(lx), (Y3 + roofY(lx, fz) - 0.6) / 2, wz(fz), 0.28, roofY(lx, fz) - 0.6 - Y3, 0.28, 0, undefined, C('#f4f6f8'));
+  curtain('x', ZF, -HALF_L, HALF_L, 1);
+  curtain('x', ZA, -HALF_L, HALF_L, -1);
+  curtain('z', -HALF_L, ZA, ZF, -1);
+  curtain('z', HALF_L, ZA, ZF, 1);
+
   const glass = new THREE.Mesh(gl.build(), glassMat); glass.name = 'incheon-glass'; glass.renderOrder = 2; root.add(glass);
-  const mullions = new THREE.Mesh(mull.build(), solidMat); mullions.name = 'incheon-mullions'; root.add(mullions);
+  const lowerGlass = new THREE.Mesh(low.build(), lowerGlassMat); lowerGlass.name = 'incheon-glass-lower'; root.add(lowerGlass);
+  instancedBoxes(root, vertical, steelMat, 'incheon-mullions', owned);
+  instancedBoxes(root, horizontal, steelMat, 'incheon-transoms', owned);
+  addIncheonRoads(root, solidMat, owned);
   await tick('incheon-glass');
 
   // ---------- 출입문·간판 ----------
@@ -185,19 +229,23 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
     const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.rotation.y = ry; signs.add(mesh);
     owned.push(geo, m, tex); return mesh;
   };
-  // 출입문: 유리보다 진한 문짝 + 문 번호
+  // 출입문: 흰 문틀 + 문 번호
   const doors = new GeoBuf({ uv: false, color: true });
   DOORS.forEach((dx, i) => {
-    doors.box(wx(dx), Y3 + DOOR_H / 2, wz(ZF + 0.08), DOOR_W, DOOR_H, 0.12, 0, undefined, C('#5f8fb8'));
-    doors.box(wx(dx), Y3 + DOOR_H + 0.2, wz(ZF + 0.2), DOOR_W + 1.2, 0.4, 0.4, 0, undefined, C('#f4f6f8'));
-    addPlane(doorSignTexture(i + 2), 2.2, 2.2, wx(dx), Y3 + DOOR_H + 1.8, wz(ZF + 0.35));
+    for (const side of [-1, 1]) doors.box(wx(dx + side * DOOR_W / 2), Y3 + DOOR_H / 2, wz(ZF + 0.22), 0.4, DOOR_H, 0.5, 0, undefined, C('#f4f6f8'));
+    doors.box(wx(dx), Y3 + DOOR_H + 0.2, wz(ZF + 0.22), DOOR_W + 1.2, 0.4, 0.5, 0, undefined, C('#f4f6f8'));
+    addPlane(doorSignTexture(i + 2), 1.8, 1.8, wx(dx + DOOR_W / 2 + 1.4), Y3 + DOOR_H - 1.1, wz(ZF + 0.9));
   });
   const doorMesh = new THREE.Mesh(doors.build(), solidMat); doorMesh.name = 'incheon-doors'; root.add(doorMesh);
-  addPlane(facadeSignTexture(), 96, 6, T.x, Y3 + 8.2, wz(ZF + 0.4), Math.PI);
+  // 정면 간판 한 장: 기본 평면(+z)이 남쪽 바깥을 본다
+  const mainSign = addPlane(facadeSignTexture(), 52, 8.125, T.x, Y3 + 5.65 + 8.125 / 2, wz(ZF + 1.35));
+  mainSign.material.side = THREE.FrontSide;
+  mainSign.renderOrder = 3;
+  // 도로 안내: 3층 하차, 1층 9A
   // 도로 안내: 3층 하차, 1층 9A
   const dropSign = roadSignTexture(['3층 출발', '버스 하차']);
-  addPlane(dropSign, 6, 3, wx(14), Y3 + 3.2, wz(99.5));
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6), solidMat); pole.position.set(wx(14), Y3 + 1.6, wz(99.7)); root.add(pole); owned.push(pole.geometry);
+  addPlane(dropSign, 5, 2.5, wx(-76), Y3 + 3.2, wz(104.2));
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6), solidMat); pole.position.set(wx(-76), Y3 + 1.6, wz(104.1)); root.add(pole); owned.push(pole.geometry);
   const bay = roadSignTexture(['9A', '공항버스 승차장'], '#b8860b');
   addPlane(bay, 5, 2.5, wx(INCHEON_BUS_9A.local[0]), Y1 + 3.0, wz(101));
   const pole2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.0, 6), solidMat); pole2.position.set(wx(INCHEON_BUS_9A.local[0]), Y1 + 1.5, wz(101.2)); root.add(pole2); owned.push(pole2.geometry);
@@ -218,7 +266,7 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
     { x0: DECK.x0 - 0.2, x1: DECK.x0 + 0.6, z0: DECK.z0, z1: DECK.z1 },
     { x0: DECK.x1 - 0.6, x1: DECK.x1 + 0.2, z0: DECK.z0, z1: DECK.z1 },
   ];
-  for (const lx of [-160, -120, -80, -40, 40, 80, 120, 160]) blockers.push({ x0: lx - 0.6, x1: lx + 0.6, z0: 79.4, z1: 80.6 }); // 돛대 기둥 받침
+  for (const lx of [-160, -120, -80, -34, 34, 80, 120, 160]) blockers.push({ x0: lx - 0.6, x1: lx + 0.6, z0: 79.4, z1: 80.6 }); // 돛대 기둥 받침
   let interior = null, interiorLoading = null, interiorBlockers = [];
 
   const localHit = (list, lx, lz, r) => list.some((b) => lx > b.x0 - r && lx < b.x1 + r && lz > b.z0 - r && lz < b.z1 + r);
