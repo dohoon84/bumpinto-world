@@ -243,7 +243,7 @@ export function createBroZone({ scene }) {
   }
   box(-1.7, 1.1, -6, 0.3, 2.2, 1.4, '#245aa0', true);
   box(1.7, 1.1, -6, 0.3, 2.2, 1.4, '#245aa0', true);
-  for (const bx of [-4.6, 4.6]) sign(label('U.S. ENTRY', '', 6.4, 1.5), 2.4, 0.42, bx, 3.38, -5.28, 0);
+  for (const bx of [-4.6, 4.6]) sign(label('U.S. ENTRY', '', 6.4, 1.5), 2.4, 0.4, bx, 0.52, -5.13, 0);
 
   const flagTex = canvasTexture(380, 200, (g, w, h) => {
     for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#b22234'; g.fillRect(0, (h / 13) * i, w, h / 13 + 1); }
@@ -252,7 +252,7 @@ export function createBroZone({ scene }) {
     for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) { g.beginPath(); g.arc(10 + c * 24, 8 + r * 20, 3.2, 0, Math.PI * 2); g.fill(); }
   });
   
-  sign(flagTex, 1.9, 1.0, 0.7, 2.8, -5.0, 0);
+  sign(flagTex, 1.9, 1.0, 0.7, 2.72, -4.88, 0);
   const welcomeTex = canvasTexture(1536, 256, (g, w, h) => {
     g.fillStyle = '#f7f4ec'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#0d2c5c'; g.fillRect(0, 0, w, 18); g.fillRect(0, h - 18, w, 18);
@@ -355,7 +355,7 @@ export function createBroZone({ scene }) {
   shuttle.name = 'bro-shuttle';
   const taxi = createTaxi('orange');
   reusedTaxis.push(taxi);
-  taxi.scale.setScalar(1.3);
+  taxi.scale.setScalar(1.15);
   shuttle.add(taxi);
   shuttle.position.set(O.x + 2.8, 0.08, O.z - 39.5);
   shuttle.rotation.y = Math.PI;
@@ -383,7 +383,7 @@ export function createBroZone({ scene }) {
   const palms = [];
   for (let i = 0; i < 8; i++) palms.push([-24 - (i % 2) * 4, 20 - i * 7]);
   for (let i = 0; i < 6; i++) palms.push([24 + (i % 2) * 3, 16 - i * 8]);
-  for (let i = 0; i < 6; i++) palms.push([-12 + i * 4.8, -60 - (i % 2) * 3]);
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) palms.push([side * (10 + i * 4.5), -61 - (i % 2) * 2]);
   for (const side of [-1, 1]) for (let i = 0; i < 3; i++) palms.push([side * (11 + i * 5), 17.5]);
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palms.length);
   const fronds = new THREE.InstancedMesh(frondGeo, frondMat, palms.length * 5);
