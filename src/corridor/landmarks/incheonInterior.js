@@ -3,6 +3,8 @@
 //   체크인 카운터·의자·검색대는 InstancedMesh. 안내판 글자는 캔버스 텍스처, 항공편은 가상 항공사만(실제 항공사 이름·로고 없음).
 import * as THREE from 'three';
 import { GeoBuf, hex3 } from './myeongdongGeo.js';
+import { SignAtlas, instancedBoxes } from "./incheonDetails.js";
+import { roofY } from "./incheon.js";
 import { INCHEON_T1, INCHEON_Y3 } from './incheonFlags.js';
 
 export const HALL = { x0: -176, x1: 176, zFront: 70.5, zSec: -4 }; // 실내 범위(로컬): 앞 유리벽 안쪽 ~ 보안검색 벽
@@ -51,16 +53,6 @@ export function fidsTexture() {
   });
 }
 
-function counterSignTexture(letter) {
-  return canvasTex(256, 128, (g, w, h) => {
-    g.fillStyle = '#16306b'; rr(g, 0, 0, w, h, 18); g.fill();
-    g.fillStyle = '#ffd23f'; g.fillRect(0, h - 12, w, 12);
-    g.fillStyle = '#ffffff'; g.font = 'bold 84px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(letter, 70, h / 2 - 4);
-    g.font = 'bold 30px sans-serif'; g.fillText('체크인', 172, h / 2 - 4);
-  });
-}
-
 function securitySignTexture() {
   return canvasTex(1024, 192, (g, w, h) => {
     g.fillStyle = '#0f7a4a'; rr(g, 0, 0, w, h, 24); g.fill();
@@ -75,101 +67,215 @@ export function createIncheonInterior({ parent, mobile = false }) {
   root.position.set(INCHEON_T1.x, 0, INCHEON_T1.z);
   parent.add(root);
   const owned = [];
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); owned.push(mat);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#292b2e' }); owned.push(mat);
+  const white = new THREE.MeshLambertMaterial({ color: '#f4f6f8', emissive: '#777b80' }); owned.push(white);
   const b = new GeoBuf({ uv: false, color: true });
   const C = (h) => hex3(h);
+  const secZ = HALL.zSec;
 
-  // 바닥(밝은 석재) + 동선 띠
-  b.box(0, Y - 0.04, (HALL.zFront + HALL.zSec) / 2, HALL.x1 - HALL.x0, 0.06, HALL.zFront - HALL.zSec, 0, undefined, C('#e9e4d8'), 16);
-  b.box(0, Y + 0.0, 50, 340, 0.02, 3.2, 0, undefined, C('#c9d8ee'), 16);
+  // 반짝이는 석재 바닥: 타일 + 천장 조명이 비친 긴 반사 무늬
+  const floorTex = canvasTex(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#e4e1d8'; g.fillRect(0, 0, w, h);
+    const n = 4, sz = w / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const gr = g.createLinearGradient(i * sz, j * sz, (i + 1) * sz, (j + 1) * sz);
+      gr.addColorStop(0, (i + j) % 2 ? '#e9e7e0' : '#f1efe9');
+      gr.addColorStop(0.5, '#dcdedb');
+      gr.addColorStop(1, '#eceae3');
+      g.fillStyle = gr; g.fillRect(i * sz, j * sz, sz, sz);
+      g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(i * sz + 20, j * sz + sz - 30);
+      g.bezierCurveTo(i * sz + 80, j * sz + 110, i * sz + 150, j * sz + 150, i * sz + sz - 15, j * sz + 25); g.stroke();
+      g.strokeStyle = '#9fa6aa'; g.lineWidth = 4; g.strokeRect(i * sz, j * sz, sz, sz);
+    }
+    const sheen = g.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.35, 'rgba(255,255,255,0.32)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.75, 'rgba(190,220,240,0.25)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sheen; g.fillRect(0, 0, w, h);
+  });
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+  const floorMat = new THREE.MeshPhongMaterial({ map: floorTex, emissive: '#3d4144', specular: '#ffffff', shininess: 90 });
+  const fb = new GeoBuf({ uv: true, color: false });
+  const fw = HALL.x1 - HALL.x0, fd = 73.8 - (secZ - 0.5);
+  fb.quad([HALL.x0, Y + 0.012, 73.8], [HALL.x1, Y + 0.012, 73.8], [HALL.x1, Y + 0.012, secZ - 0.5], [HALL.x0, Y + 0.012, secZ - 0.5], [0, 0, fw / 8, fd / 8]);
+  const floor = new THREE.Mesh(fb.build(), floorMat); floor.name = 'incheon-interior-floor'; floor.receiveShadow = true; root.add(floor);
+  owned.push(floorTex, floorMat);
+
+  // 바닥 동선 띠
+  b.box(0, Y + 0.02, 52, 344, 0.012, 0.35, 0, undefined, C('#6f9fc5'), 16);
+  b.box(0, Y + 0.02, 55, 344, 0.012, 0.18, 0, undefined, C('#6f9fc5'), 16);
 
   // 보안검색 벽(뒤쪽): 가운데 입구만 열림
-  const secZ = HALL.zSec, wallH = 7.2;
-  b.box((-176 - 16) / 2, Y + wallH / 2, secZ, 176 - 16, wallH, 1.2, 0, undefined, C('#d7dde6'));
-  b.box((176 + 16) / 2, Y + wallH / 2, secZ, 176 - 16, wallH, 1.2, 0, undefined, C('#d7dde6'));
-  b.box(0, Y + wallH - 1.0, secZ, 32, 2.0, 1.2, 0, undefined, C('#d7dde6'));
+  const wallH = 7.2;
+  b.box((-176 - 16) / 2, Y + wallH / 2, secZ, 176 - 16, wallH, 1.2, 0, undefined, C('#e3eaf2'));
+  b.box((176 + 16) / 2, Y + wallH / 2, secZ, 176 - 16, wallH, 1.2, 0, undefined, C('#e3eaf2'));
+  b.box(0, Y + wallH - 1.0, secZ, 32, 2.0, 1.2, 0, undefined, C('#e3eaf2'));
+  for (const sx of [-1, 1]) b.box(sx * 96, Y + 1.2, secZ + 0.63, 160, 2.4, 0.08, 0, undefined, C('#5d91bb'));
   // 검색대 너머 통로(짧게) — 다음 단계(출국심사) 자리
   b.box(0, Y - 0.04, secZ - 9, 34, 0.06, 17, 0, undefined, C('#dfe6ee'), 16);
   b.box(-17, Y + 3, secZ - 9, 0.6, 6, 17, 0, undefined, C('#c5cfdb'));
   b.box(17, Y + 3, secZ - 9, 0.6, 6, 17, 0, undefined, C('#c5cfdb'));
 
-  // 체크인 카운터 섬: 뒤판 + 벨트
+  // 체크인 섬 A–M: 남북으로 긴 섬, 앞쪽에 글자 기둥
+  const letters = 'ABCDEFGHIJKLM';
   const islands = [];
-  for (let i = 0; i < 8; i++) islands.push(-140 + i * 40);
-  for (const ix of islands) {
-    b.box(ix, Y + 1.6, 27, 26, 3.2, 1.0, 0, undefined, C('#f4f1ea'));
-    b.box(ix, Y + 3.3, 27, 26.4, 0.25, 1.3, 0, undefined, C('#2d4f8f'));
-    b.box(ix, Y + 0.25, 22.6, 24, 0.5, 1.4, 0, undefined, C('#3b3f47'));
-  }
-  // 기둥(실내)
-  for (const px of [-150, -90, -30, 30, 90, 150]) for (const pz of [58, 12]) b.box(px, Y + 6, pz, 1.4, 12, 1.4, 0, undefined, C('#eef1f5'));
+  for (let i = 0; i < letters.length; i++) islands.push(-156 + i * 26);
+
+  const desks = [], tops = [], monitors = [], belts = [], posts = [], pillars = [];
+  const atlas = new SignAtlas({ cols: 4, rows: 4, cw: 256, ch: 256 });
+  islands.forEach((ix, i) => {
+    // 가운데 설비대
+    b.box(ix, Y + 1.25, 31, 1.6, 2.5, 23, 0, undefined, C('#f5f5f0'));
+    b.box(ix, Y + 3.65, 31, 9.8, 0.35, 23.4, 0, undefined, C('#f8fafb'));   // 카운터 위 캐노피
+    b.box(ix, Y + 3.48, 42.75, 9.8, 0.5, 0.15, 0, undefined, C('#245b9a'));
+    for (const side of [-1, 1]) {
+      b.box(ix + side * 4.85, Y + 3.48, 31, 0.12, 0.4, 23.4, 0, undefined, C('#245b9a'));
+      for (let k = 0; k < 6; k++) {
+        const z = 21 + k * 3.7;
+        desks.push([ix + side * 3.1, Y + 0.55, z, 1.3, 1.1, 2.5]);
+        tops.push([ix + side * 3.1, Y + 1.14, z, 1.6, 0.1, 2.7]);
+        monitors.push([ix + side * 2.9, Y + 1.48, z, 0.12, 0.52, 0.7]);
+        belts.push([ix + side * 3.2, Y + 0.38, z + 1.75, 1.6, 0.76, 0.9]);
+      }
+    }
+    // 앞쪽 카운터
+    desks.push([ix, Y + 0.55, 43.7, 5.4, 1.1, 1.2]);
+    tops.push([ix, Y + 1.14, 43.7, 5.7, 0.1, 1.5]);
+
+    // 글자 기둥: 카운터 앞
+    const pz = 45.2;
+    const ceiling = roofY(ix, pz) - 1.55;
+    pillars.push([ix, (Y + ceiling) / 2, pz, 1.15, ceiling - Y, 1.15]);
+    const letter = [letters[i], '체크인 CHECK-IN'];
+    const colors = ['#15529e', '#12658f', '#1b4f91'][i % 3];
+    const so = { bg: colors, fg: '#ffffff', accent: '#ffd23f' };
+    // 네 면을 표지 상자의 바깥면에 붙여 서로 겹치지 않게 한다
+    b.box(ix, Y + 5.5, pz, 3.2, 3.2, 3.2, 0, undefined, C(colors));
+    atlas.add(letter, 3.2, 3.2, ix, Y + 5.5, pz + 1.62, so);
+    atlas.add(letter, 3.2, 3.2, ix, Y + 5.5, pz - 1.62, { ...so, ry: Math.PI });
+    atlas.add(letter, 3.2, 3.2, ix + 1.62, Y + 5.5, pz, { ...so, ry: Math.PI / 2 });
+    atlas.add(letter, 3.2, 3.2, ix - 1.62, Y + 5.5, pz, { ...so, ry: -Math.PI / 2 });
+    for (let k = -2; k <= 2; k++) posts.push([ix + k * 2.4, Y + 0.5, 49.2, 0.12, 1.0, 0.12]);
+  });
+  atlas.build(root, owned, 'incheon-checkin-letters');
 
   const solid = new THREE.Mesh(b.build(), mat); solid.name = 'incheon-interior-solid'; solid.receiveShadow = true; root.add(solid);
 
-  // 체크인 카운터 데스크(인스턴스)
-  const deskGeo = new THREE.BoxGeometry(2.2, 1.15, 1.0);
-  const deskMat = new THREE.MeshLambertMaterial({ color: '#3d6aa8' }); owned.push(deskGeo, deskMat);
-  const desks = [];
-  for (const ix of islands) for (let k = -4; k <= 4; k++) desks.push([ix + k * 2.7, 30.2]);
-  const deskIM = new THREE.InstancedMesh(deskGeo, deskMat, desks.length); deskIM.name = 'incheon-checkin-desks';
-  const m4 = new THREE.Matrix4();
-  desks.forEach(([x, z], i) => deskIM.setMatrixAt(i, m4.makeTranslation(x, Y + 0.575, z)));
-  root.add(deskIM);
-  // 데스크 앞 벨트 칸막이 기둥
-  const postGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.0, 6), postMat = new THREE.MeshLambertMaterial({ color: '#8d99aa' }); owned.push(postGeo, postMat);
-  const posts = [];
-  for (const ix of islands) for (let k = -3; k <= 3; k++) posts.push([ix + k * 3.6, 36.5]);
-  const postIM = new THREE.InstancedMesh(postGeo, postMat, posts.length); postIM.name = 'incheon-queue-posts';
-  posts.forEach(([x, z], i) => postIM.setMatrixAt(i, m4.makeTranslation(x, Y + 0.5, z)));
-  root.add(postIM);
+  const instances = (list, color, name, basic = false) => {
+    const m = basic ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(0.18) });
+    owned.push(m);
+    return instancedBoxes(root, list, m, name, owned);
+  };
+  instances(desks, '#2f70b5', 'incheon-checkin-desks');
+  instances(tops, '#f4f1e8', 'incheon-checkin-tops');
+  instances(monitors, '#26364a', 'incheon-checkin-monitors');
+  instances(belts, '#505965', 'incheon-baggage-belts');
+  instances(posts, '#aab6c3', 'incheon-queue-posts');
+  instancedBoxes(root, pillars, white, 'incheon-checkin-pillars', owned);
 
-  // 대기 의자(인스턴스): 좌판 + 등받이 한 덩어리
-  const seatGeo = new THREE.BoxGeometry(0.62, 0.9, 0.62);
-  const seatMat = new THREE.MeshLambertMaterial({ color: '#3f6fb5' }); owned.push(seatGeo, seatMat);
-  const seats = [];
+  // 대기 의자: 좌판 + 등받이
+  const seats = [], backs = [];
   const rows = mobile ? 2 : 3;
   for (let gI = 0; gI < 7; gI++) {
     const gx = -150 + gI * 50 + 25;
-    for (let r = 0; r < rows; r++) for (let k = 0; k < 8; k++) seats.push([gx - 2.8 + k * 0.8, 8 + r * 2.2]);
+    for (let r = 0; r < rows; r++) for (let k = 0; k < 8; k++) {
+      seats.push([gx - 2.8 + k * 0.8, Y + 0.45, 8 + r * 2.2, 0.62, 0.14, 0.62]);
+      backs.push([gx - 2.8 + k * 0.8, Y + 0.72, 7.74 + r * 2.2, 0.62, 0.6, 0.1]);
+    }
   }
-  const seatIM = new THREE.InstancedMesh(seatGeo, seatMat, seats.length); seatIM.name = 'incheon-seats';
-  seats.forEach(([x, z], i) => seatIM.setMatrixAt(i, m4.makeTranslation(x, Y + 0.45, z)));
-  root.add(seatIM);
+  instances(seats, '#3f6fb5', 'incheon-seats');
+  instances(backs, '#35649f', 'incheon-seat-backs');
 
-  // 보안검색대(인스턴스): X-ray 벨트 통
-  const scanGeo = new THREE.BoxGeometry(1.6, 1.6, 5.2), scanMat = new THREE.MeshLambertMaterial({ color: '#b9c3cf' }); owned.push(scanGeo, scanMat);
-  const scans = [-12, -6, 0, 6, 12];
-  const scanIM = new THREE.InstancedMesh(scanGeo, scanMat, scans.length); scanIM.name = 'incheon-scanners';
-  scans.forEach((x, i) => scanIM.setMatrixAt(i, m4.makeTranslation(x, Y + 0.8, secZ - 5)));
-  root.add(scanIM);
+  // 보안검색대(인스턴스)
+  const scans = [-12, -6, 0, 6, 12].map((x) => [x, Y + 0.8, secZ - 5, 1.6, 1.6, 5.2]);
+  instances(scans, '#b9c3cf', 'incheon-scanners');
+
+  // 밝은 천장: 곡면을 따라가는 흰 보 + 조명 + 바닥의 조명 반사
+  const beams = new GeoBuf({ uv: false, color: true });
+  for (let x = -168; x <= 168; x += 24) {
+    for (let z = -72; z < 80; z += 8) {
+      const z1 = z + 8;
+      const y0 = roofY(x, z) - 1.65, y1 = roofY(x, z1) - 1.65;
+      beams.quad([x - 0.35, y0, z], [x + 0.35, y0, z], [x + 0.35, y1, z1], [x - 0.35, y1, z1], undefined, C('#8fa9bd'));
+      for (const side of [-1, 1]) {
+        const xx = x + side * 0.35;
+        beams.quad([xx, y0 - 0.65, z], [xx, y1 - 0.65, z1], [xx, y1, z1], [xx, y0, z], undefined, C('#8fa9bd'));
+      }
+    }
+  }
+  for (const z of [-52, -28, -4, 18, 38, 58, 74]) {
+    for (let x = -180; x < 180; x += 6) {
+      const x1 = x + 6;
+      beams.quad([x, roofY(x, z) - 1.7, z - 0.3], [x1, roofY(x1, z) - 1.7, z - 0.3], [x1, roofY(x1, z) - 1.7, z + 0.3], [x, roofY(x, z) - 1.7, z + 0.3], undefined, C('#9fb4c4'));
+    }
+  }
+  const beamMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); owned.push(beamMat);
+  const beamMesh = new THREE.Mesh(beams.build(), beamMat); beamMesh.name = 'incheon-ceiling-beams'; root.add(beamMesh);
+
+  const lights = [], hangers = [], housings = [];
+  const refl = new GeoBuf({ uv: true, color: false });
+  for (let x = -156; x <= 156; x += mobile ? 24 : 12) {
+    for (let z = -60; z <= 70; z += 13) {
+      const cy = roofY(x, z) - 3.0;
+      lights.push([x, cy, z, 1.25, 0.22, 6.4]);
+      housings.push([x, cy + 0.16, z, 1.65, 0.2, 6.8]);
+      hangers.push([x, cy + 0.75, z, 0.08, 1.5, 0.08]);
+      if (z >= 0) {
+        // 광택 바닥에 비치는 조명
+        refl.quad([x - 2.2, Y + 0.035, z + 6], [x + 2.2, Y + 0.035, z + 6], [x + 2.2, Y + 0.035, z - 6], [x - 2.2, Y + 0.035, z - 6]);
+      }
+    }
+  }
+  instances(lights, '#fffdf2', 'incheon-ceiling-lights', true);
+  instances(housings, '#75899a', 'incheon-light-housings', true);
+  instancedBoxes(root, hangers, white, 'incheon-light-hangers', owned);
+  const reflTex = canvasTex(64, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.save(); g.translate(w / 2, h / 2); g.scale(w / 2, h / 2);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, 'rgba(255,255,255,0.65)');
+    gr.addColorStop(0.45, 'rgba(255,255,255,0.25)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
+  });
+  const reflMat = new THREE.MeshBasicMaterial({ map: reflTex, transparent: true, depthWrite: false, opacity: 1, side: THREE.DoubleSide });
+  const reflections = new THREE.Mesh(refl.build(), reflMat); reflections.name = 'incheon-floor-reflections'; reflections.renderOrder = 1; root.add(reflections);
+  owned.push(reflTex, reflMat);
 
   // 안내판
-  const signs = [];
   const addSign = (tex, w, h, x, y, z, ry = 0) => {
-    const g = new THREE.PlaneGeometry(w, h), m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+    const g = new THREE.PlaneGeometry(w, h), m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
     const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); mesh.rotation.y = ry; root.add(mesh);
-    owned.push(g, m, tex); signs.push(mesh); return mesh;
+    owned.push(g, m, tex); return mesh;
   };
-  // FIDS: 입구 쪽 두 곳, 들어오는 사람(남쪽)을 보게
+  // FIDS: 체크인 섬 뒤, 보안검색 앞에 높이 걸어 홀 전체와 함께 보이게 한다
   const fids = fidsTexture();
+  const frameMat = new THREE.MeshLambertMaterial({ color: '#1b2230' }); owned.push(frameMat);
   for (const fx of [-11, 11]) {
-    addSign(fids, 14, 7, fx, Y + 4.4, 50, 0);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(14.6, 7.6, 0.4), new THREE.MeshLambertMaterial({ color: '#1b2230' }));
-    frame.position.set(fx, Y + 4.4, 49.7); root.add(frame); owned.push(frame.geometry, frame.material);
-    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.0, 0.5), mat); pole.position.set(fx, Y + 8.6, 49.7); root.add(pole); owned.push(pole.geometry);
+    const fy = Y + 11.2, fz = 14;
+    addSign(fids, 12, 6, fx, fy, fz, 0);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(12.5, 6.5, 0.4), frameMat);
+    frame.position.set(fx, fy, fz - 0.3); root.add(frame); owned.push(frame.geometry);
+    const top = roofY(fx, fz) - 1.5, bottom = fy + 3.25;
+    for (const dx of [-4, 4]) {
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.18, Math.max(0.2, top - bottom), 0.18), white);
+      pole.position.set(fx + dx, (top + bottom) / 2, fz - 0.3); root.add(pole); owned.push(pole.geometry);
+    }
   }
-  // 카운터 섬 글자
-  const letters = 'ABCDEFGH';
-  islands.forEach((ix, i) => addSign(counterSignTexture(letters[i]), 5.2, 2.6, ix, Y + 5.0, 28.4, 0));
   addSign(securitySignTexture(), 20, 3.75, 0, Y + 7.6, secZ + 0.7, 0);
 
-  // 충돌(로컬 AABB): 카운터 섬, 보안검색 벽, 검색대 옆벽, 실내 기둥
+  // 충돌(로컬 AABB): 카운터 섬, 보안검색 벽, 검색대 옆벽
   const blockers = [];
-  for (const ix of islands) blockers.push({ x0: ix - 13.2, x1: ix + 13.2, z0: 21.6, z1: 31.0 });
+  for (const ix of islands) {
+    blockers.push({ x0: ix - 4.1, x1: ix + 4.1, z0: 19.4, z1: 44.5 });
+    blockers.push({ x0: ix - 0.65, x1: ix + 0.65, z0: 44.5, z1: 45.85 });
+  }
   blockers.push({ x0: -176, x1: -16, z0: secZ - 0.6, z1: secZ + 0.6 }, { x0: 16, x1: 176, z0: secZ - 0.6, z1: secZ + 0.6 });
   blockers.push({ x0: -17.6, x1: -16.4, z0: secZ - 18, z1: secZ }, { x0: 16.4, x1: 17.6, z0: secZ - 18, z1: secZ });
   blockers.push({ x0: -200, x1: 200, z0: secZ - 18.6, z1: secZ - 17.4 }); // 통로 끝(다음 단계 전)
-  for (const px of [-150, -90, -30, 30, 90, 150]) for (const pz of [58, 12]) blockers.push({ x0: px - 0.7, x1: px + 0.7, z0: pz - 0.7, z1: pz + 0.7 });
 
   return {
     root,
@@ -177,7 +283,7 @@ export function createIncheonInterior({ parent, mobile = false }) {
     stats: () => ({ desks: desks.length, seats: seats.length, scanners: scans.length, islands: islands.length }),
     dispose() {
       root.removeFromParent();
-      root.traverse((o) => { if (o.isMesh && !owned.includes(o.geometry)) o.geometry.dispose(); });
+      root.traverse((o) => { if (o.isMesh && !owned.includes(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
       for (const o of owned) o.dispose?.();
     },
   };
