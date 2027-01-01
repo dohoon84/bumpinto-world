@@ -32,6 +32,12 @@ const CSS = `
 #incheon-dep .id-flight .meta { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:13px; font-weight:800; color:#d5e3fa; }
 #incheon-dep .id-flight .belt { margin-top:4px; color:#ffd23f; font-size:13px; font-weight:900; }
 #incheon-dep .id-flight button { margin-top:8px; padding:8px 16px; border-radius:12px; background:#ffd23f; color:#13264a; font-size:14px; font-weight:900; }
+#incheon-dep.id-mobile .id-flight { top:6px; width:auto; display:flex; align-items:center; gap:8px; padding:4px 8px; border-radius:12px; }
+#incheon-dep.id-mobile .id-flight .route { font-size:11px; }
+#incheon-dep.id-mobile .id-flight .id-bar { width:70px; margin:0; }
+#incheon-dep.id-mobile .id-flight .meta { margin:0; gap:6px; font-size:10px; }
+#incheon-dep.id-mobile .id-flight .belt { display:none; }
+#incheon-dep.id-mobile .id-flight button { margin:0; padding:4px 8px; border-radius:8px; font-size:11px; }
 #incheon-dep .id-land { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#0a1c3ccc; color:#fff; font-size:28px; font-weight:900; letter-spacing:.02em; }
 #incheon-dep .id-shade { position:absolute; inset:0; pointer-events:auto; background:#07142f88; display:flex; align-items:center; justify-content:center; padding:12px; }
 #incheon-dep .id-card { width:min(460px,100%); max-height:100%; overflow:auto; background:#fff8e8; border:3px solid #fff; border-radius:24px; padding:18px; box-shadow:0 8px 0 #12306e,0 18px 40px #0006; animation:id-pop .2s ease-out; }
@@ -80,6 +86,7 @@ export function createIncheonFlow(ctx) {
   const FLIGHT_SEC = 90;
   const panel = el.querySelector('.id-panel'), action = el.querySelector('.id-action'), shade = el.querySelector('.id-shade');
   if (ctx.mobile) el.querySelector('.id-dock').classList.add('mobile');
+  if (ctx.mobile) el.classList.add('id-mobile');
 
   let modal = null, seq = null;
   let inCabin = false, seated = false, flightT = 0, landing = 0, announced = '';

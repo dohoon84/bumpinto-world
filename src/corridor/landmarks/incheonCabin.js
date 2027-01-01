@@ -71,9 +71,9 @@ export function createIncheonCabin({ parent, gate, seat }) {
   const solidMat = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: false });
   owned.push(solidMat);
 
-  const addBox = (x, y, z, sx, sy, sz, col) => {
+  const addBox = (x, y, z, sx, sy, sz, col, bright = false) => {
     const geo = new THREE.BoxGeometry(sx, sy, sz);
-    const mat = new THREE.MeshLambertMaterial({ color: col });
+    const mat = bright ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshLambertMaterial({ color: col });
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     root.add(m);
@@ -85,7 +85,7 @@ export function createIncheonCabin({ parent, gate, seat }) {
   const midZ = (CABIN.frontZ + CABIN.rearZ) / 2;
   // 바닥·천장
   addBox(ax, Y - 0.06, midZ, CABIN.halfW * 2 + 0.2, 0.12, len, '#3e4a5c');
-  addBox(ax, Y + 2.18, midZ, CABIN.halfW * 2 + 0.1, 0.1, len, '#f4f1ea');
+  addBox(ax, Y + 2.18, midZ, CABIN.halfW * 2 + 0.1, 0.1, len, '#fbf6ea', true);
   // 통로 카펫
   addBox(ax, Y + 0.012, midZ, 0.62, 0.02, len - 0.4, '#6d3b4a');
 
@@ -101,23 +101,23 @@ export function createIncheonCabin({ parent, gate, seat }) {
 
   for (const side of [-1, 1]) {
     const wx = ax + side * CABIN.halfW;
-    addBox(wx, Y + 0.42, midZ, 0.1, 0.84, len, '#e7edf3');
-    addBox(wx, Y + 1.78, midZ, 0.1, 0.72, len, '#eef3f7');
+    addBox(wx, Y + 0.42, midZ, 0.1, 0.84, len, '#f4ecdc', true);
+    addBox(wx, Y + 1.78, midZ, 0.1, 0.72, len, '#f8f2e6', true);
     // 창 아래·위 사이 벽은 창 사이 기둥으로
     for (let z = CABIN.frontZ - 0.4; z > CABIN.rearZ + 0.3; z -= 0.72) {
-      addBox(wx, Y + 1.12, z + 0.30, 0.1, 0.62, 0.16, '#e4ebf2');
+      addBox(wx, Y + 1.12, z + 0.30, 0.1, 0.62, 0.16, '#f6efe2', true);
       const pane = new THREE.Mesh(winGeo, winMat);
       pane.position.set(wx - side * 0.06, Y + 1.12, z);
       pane.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
       root.add(pane);
     }
     // 머리 위 짐칸
-    addBox(ax + side * 1.42, Y + 1.78, midZ, 0.95, 0.42, len - 1.2, '#f7f4ee');
-    addBox(ax + side * 0.98, Y + 1.62, midZ, 0.08, 0.16, len - 1.2, '#d5dde6');
+    addBox(ax + side * 1.42, Y + 1.78, midZ, 0.95, 0.42, len - 1.2, '#f8f3e8', true);
+    addBox(ax + side * 0.98, Y + 1.62, midZ, 0.08, 0.16, len - 1.2, '#efe6d6', true);
   }
   // 앞·뒤 벽
-  addBox(ax, Y + 1.1, CABIN.frontZ, CABIN.halfW * 2, 2.2, 0.12, '#dfe7ef');
-  addBox(ax, Y + 1.1, CABIN.rearZ, CABIN.halfW * 2, 2.2, 0.12, '#dfe7ef');
+  addBox(ax, Y + 1.1, CABIN.frontZ, CABIN.halfW * 2, 2.2, 0.12, '#f6efe2', true);
+  addBox(ax, Y + 1.1, CABIN.rearZ, CABIN.halfW * 2, 2.2, 0.12, '#f6efe2', true);
   // 출입문 쪽 연결 바닥 (탑승교 → 기내)
   const doorX0 = ax + CABIN.halfW - 0.05;
   const doorX1 = gx + 0.2;
@@ -218,17 +218,7 @@ export function createIncheonCabin({ parent, gate, seat }) {
   crew.position.set(ax + 0.85, Y, CABIN.doorZ - 1.6);
   crew.rotation.y = Math.PI;
   root.add(crew);
-  const crewTagTex = canvasTexture(512, 128, (c, w, h) => {
-    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#12306e'; c.font = 'bold 46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('어서 오세요 · 좌석을 확인해 주세요', w / 2, h / 2);
-  });
-  const crewTagMat = new THREE.SpriteMaterial({ map: crewTagTex });
-  const crewTag = new THREE.Sprite(crewTagMat);
-  crewTag.scale.set(2.0, 0.5, 1);
-  crewTag.position.set(ax - 1.35, Y + 2.02, CABIN.doorZ - 3.2);
-  root.add(crewTag);
-  owned.push(crewTagTex, crewTagMat);
+  // 통로 위에 떠 있던 승무원 안내판은 플레이어 머리에 가려 글자가 잘려서 없앴다. 좌석 안내는 화면 토스트가 맡는다.
 
   const paxColors = ['#c45c4a', '#3d7a62', '#c9a24a', '#6a5aa8', '#3d6f9a'];
   const paxSeats = [[3, 'B'], [6, 'D'], [9, 'A'], [12, 'C'], [16, 'B'], [19, 'D'], [22, 'A'], [25, 'C']];
@@ -239,6 +229,71 @@ export function createIncheonCabin({ parent, gate, seat }) {
     const p = person(paxColors[i % paxColors.length], true);
     p.position.set(sp.x, Y, sp.z);
     root.add(p);
+  }
+
+  // 기내 꾸밈: 천장 조명 띠, 둥근 창틀, 머리받침 커버, 비상구 표시 (반복은 인스턴스)
+  const glow = (x, y, z, sx, sy, sz, col) => {
+    const geo = new THREE.BoxGeometry(sx, sy, sz);
+    const mat = new THREE.MeshBasicMaterial({ color: col });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    root.add(m);
+    owned.push(geo, mat);
+    return m;
+  };
+  glow(ax, Y + 2.12, midZ, 0.34, 0.03, len - 0.6, '#fffdf4');
+  for (const side of [-1, 1]) glow(ax + side * 0.92, Y + 1.56, midZ, 0.06, 0.03, len - 1.4, '#fff4d6');
+
+  const frameShape = new THREE.Shape();
+  frameShape.absellipse(0, 0, 0.27, 0.32, 0, Math.PI * 2, false, 0);
+  const hole = new THREE.Path();
+  hole.absellipse(0, 0, 0.215, 0.265, 0, Math.PI * 2, false, 0);
+  frameShape.holes.push(hole);
+  const frameGeo = new THREE.ExtrudeGeometry(frameShape, { depth: 0.025, bevelEnabled: false, curveSegments: 14 });
+  const frameMat = new THREE.MeshBasicMaterial({ color: '#fffaf0' });
+  owned.push(frameGeo, frameMat);
+  const perSide = [];
+  for (let z = CABIN.frontZ - 0.4; z > CABIN.rearZ + 0.3; z -= 0.72) perSide.push(z);
+  const frames = new THREE.InstancedMesh(frameGeo, frameMat, perSide.length * 2);
+  {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const one = new THREE.Vector3(1, 1, 1);
+    let i = 0;
+    for (const side of [-1, 1]) {
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), side < 0 ? Math.PI / 2 : -Math.PI / 2);
+      for (const z of perSide) {
+        m.compose(new THREE.Vector3(ax + side * (CABIN.halfW - 0.075), Y + 1.12, z), q, one);
+        frames.setMatrixAt(i++, m);
+      }
+    }
+    frames.instanceMatrix.needsUpdate = true;
+    frames.name = 'incheon-cabin-window-frames';
+    root.add(frames);
+  }
+
+  const covers = [];
+  for (let row = 1; row <= CABIN.rows; row++) {
+    const z = rowZ(row) - 0.215;
+    for (const [, off] of letters) covers.push([ax + off, Y + 0.965, z, 0.40, 0.15, 0.025]);
+  }
+  const coverMat = new THREE.MeshLambertMaterial({ color: '#fbf8f1' });
+  owned.push(coverMat);
+  instancedBoxes(root, covers, coverMat, 'incheon-cabin-headrests', owned);
+
+  const exitTex = canvasTexture(256, 96, (c, w, h) => {
+    c.fillStyle = '#0f7a3a'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ffffff'; c.font = 'bold 58px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('EXIT', w / 2, h / 2 + 2);
+  });
+  const exitMat = new THREE.MeshBasicMaterial({ map: exitTex });
+  const exitGeo = new THREE.PlaneGeometry(0.62, 0.23);
+  owned.push(exitTex, exitMat, exitGeo);
+  for (const [z, ry] of [[CABIN.doorZ - 1.3, Math.PI], [CABIN.rearZ + 0.1, 0]]) {
+    const s = new THREE.Mesh(exitGeo, exitMat);
+    s.position.set(ax, Y + 1.95, z);
+    s.rotation.y = ry;
+    root.add(s);
   }
 
   // 좌석벨트 표시
