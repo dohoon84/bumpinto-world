@@ -630,10 +630,11 @@ const taxiCount = !region.features?.taxis || params.get('taxis') === '0'
   : Math.max(0, Math.min(80, Number(params.get('taxis') || 24) || 24));
 const taxis = taxiCount ? new Taxis(scene, overlay, { drive: driveData, data, transit, world, count: taxiCount }) : null;
 // [jz-traffic] 정자 일반 차량 NPC(배달 오토바이·경차·승용차·포터·전기차 등). ?jzcars=0 끔(기존 그대로), ?jzcars=N 기본 대수
+let airportBus = null; // [incheon-bus] jzTraffic.extra 에서 읽을 수 있게 먼저 선언
 const jzTraffic = region.id === 'jeongja' && region.features?.taxis ? mountJzTraffic(scene, {
   params, drive: driveData, data, transit, world, taxis, hour: () => gameHour(), stops: deliveryStops(shopsData, data), watchEvening: watchEveningJz,
   peds: () => { const a = []; for (const n of npcs.list) if (n.active !== false && n.pos) a.push(n.pos); return a; },
-  extra: () => { const a = []; for (const t of corridor?.life?.traffic?.cars?.list || []) if (!t.parked && (t.hired || t.keep)) { const p = t.mesh.position, h = t.mesh.rotation.y; a.push({ x: p.x, z: p.z, hx: Math.sin(h), hz: Math.cos(h), hl: 2.35, hw: 0.9, v: t.v || 0, ext: true }); } return a; },
+  extra: () => { const a = []; for (const t of corridor?.life?.traffic?.cars?.list || []) if (!t.parked && (t.hired || t.keep)) { const p = t.mesh.position, h = t.mesh.rotation.y; a.push({ x: p.x, z: p.z, hx: Math.sin(h), hz: Math.cos(h), hl: 2.35, hw: 0.9, v: t.v || 0, ext: true }); } const ab = airportBus?.obstacle?.(); if (ab) a.push(ab); return a; },
 }) : null;
 const police = !region.features?.taxis || params.get('police') === '0'
   ? null
@@ -2544,7 +2545,7 @@ ride = corridor && params.get('ride') !== '0' ? mountRide({
 }) : null;
 if (ride) { ride.setOverlay(overlay); remotes.rideHook = (p, dt) => ride.remoteHook(p, dt); }
 // [incheon-bus] 공항버스 5400: 정자역 07051 정류소 ↔ 인천공항 T1. 기존 ride 의 active·탑승 가능·카메라를 감싸서 게임 쪽 분기는 그대로 둔다.
-const airportBus = corridor && params.get('ride') !== '0' ? mountAirportBus({
+airportBus = corridor && params.get('ride') !== '0' ? mountAirportBus({
   scene, corridor, terrain, getPlayer: () => player, cam, ride, params,
   // [incheon-bus] 앞차 따라가기: 정자 라이브 택시·버스·일반 차량 (택시가 쓰는 것과 같은 목록, 읽기만)
   obstacles: (x, z, R) => {

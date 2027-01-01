@@ -801,8 +801,17 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     ride.hail = (...a) => { if (rs) { toast(L('버스에서 내린 뒤 택시를 불러 주세요', 'Get off the bus first')); return false; } return hail.apply(ride, a); };
   }
 
+  // 정자 교통(jzTraffic·택시)이 공항버스를 장애물로 볼 수 있게 현재 자리·방향을 돌려준다(읽기만, draw 추가 없음).
+  function obstacle() {
+    if (!bus?.visible) return null;
+    const p = bus.position;
+    if (Math.abs(p.x) > 2000 || Math.abs(p.z) > 2000) return null;
+    const h = bus.rotation.y;
+    return { x: p.x, z: p.z, hx: Math.sin(h), hz: Math.cos(h), hl: 6.0, hw: 1.25, v: rs ? rs.v : 0, bus: true, ext: true };
+  }
+
   return {
-    update, onKey, camera: updateCamera, forceAlight,
+    update, onKey, camera: updateCamera, forceAlight, obstacle,
     get active() { return !!rs; },
     get canBoard() { return !!boardableHere(); },
     debug: {
