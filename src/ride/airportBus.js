@@ -733,6 +733,11 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
       const floor = nearAir ? (p.y > 4 ? 3 : 1) : null;
       if (floor != null && lastFloor != null && floor !== lastFloor) clearArrivalNotices();
       if (floor != null) lastFloor = floor; else lastFloor = null;
+      // 1층 9A 쪽에서는 남아 있는 이동 안내(토스트·자막)를 모두 지우고, 9A 탑승 안내만 남긴다.
+      if (!rs && floor === 1) {
+        if (!toastEl.hidden) { toastEl.hidden = true; toastT = 0; arrivalToast = false; }
+        if (!capEl.hidden) { capEl.hidden = true; capT = 0; arrivalCap = false; }
+      }
       if ((arrivalToast || arrivalCap) && performance.now() > arrivalUntil) clearArrivalNotices();
     }
     if (rs) updateRide(dt); else updateIdleBus();
