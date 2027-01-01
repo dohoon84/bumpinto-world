@@ -86,6 +86,9 @@ import { mountInventory } from './inventory.js'; // [inventory]
 import { loadCorridorData, createCorridor, corridorTerrainData } from './corridor/index.js'; // [corridor]
 import { mountTravel } from './corridor/travel.js'; // [corridor]
 import { createDepartureHost, airportFlight, pendingAirportFlight } from './corridor/landmarks/incheonPass.js'; // [incheon-dep]
+import { broEnabled, BRO_BOUNDS, createBroZone } from './bro/broZone.js'; // [bro]
+import { createBroFlow } from './bro/broFlow.js'; // [bro]
+let broFlow = null; let broZone = null;
 import { mountPerfHud } from './corridor/perfHud.js'; // [corridor]
 import { mountAttribution } from './attribution.js'; // [attrib]
 import { mountBgm } from './bgm/index.js'; // [bgm] ?bgm=0 이면 끔
@@ -984,6 +987,11 @@ const trucks = region.features?.trucks && params.get('trucks') !== '0'
   : null;
 // [corridor] 플레이어·바이크 이동 범위를 코리더까지 확장. 버스(transit)는 위에서 이미 라이브 bounds 를 잡아 두어 영향 없음
 if (corridor) { world.liveBounds = world.bounds; world.bounds = corridor.bounds; }
+// [bro] 실제 좌표로는 스타베이스 bbox 밖이라, 스타베이스 지역의 별도 구역으로 경계를 넓힌다
+if (region.id === 'starbase' && broEnabled() && world.bounds && Number.isFinite(world.bounds.x0)) {
+  const b = world.bounds;
+  world.bounds = { ...b, islands: [{ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }, { ...BRO_BOUNDS }] };
+}
 const statusEl = document.getElementById('presence-status');
 const presencePanel = document.getElementById('presence-panel');
 let presenceOpen = false;
@@ -2707,6 +2715,24 @@ leaveBtn.onclick = () => {
   startLobby?.();
 };
 // [incheon-dep] 인천공항 출국 흐름 (?incheondep=0 이면 끔)
+// [bro] 인천 출발편은 스타베이스가 아니라 BRO 구역에 내린다
+if (region.id === 'starbase' && broEnabled()) {
+  let wantBro = false;
+  try { wantBro = sessionStorage.getItem('bw.incheon.bro') === '1'; } catch { /* noop */ }
+  if (wantBro) {
+    try { sessionStorage.removeItem('bw.incheon.bro'); } catch { /* noop */ }
+    broZone = createBroZone({ scene });
+    const baseBlocked = world.isBlocked.bind(world);
+    world.isBlocked = (x, z, r) => baseBlocked(x, z, r) || broZone.blocks(x, z, r || 0.35);
+    broFlow = createBroFlow({
+      mobile: mobileMode,
+      player: () => player,
+      zone: broZone,
+      starbaseArrival: { x: 0, z: 0, y: 0 },
+    });
+    broFlow.placeArrival();
+  }
+}
 const incheonDep = createDepartureHost({
   regionId: region.id, mobile: mobileMode, cam,
   airport: () => (corridor?.incheon?.ready ? corridor.incheon : null),
@@ -2724,12 +2750,14 @@ const incheonDep = createDepartureHost({
     const u = new URL(location.href);
     if (u.searchParams.has('at')) { u.searchParams.delete('at'); history.replaceState(null, '', u.toString()); }
     try { sessionStorage.setItem('bw.incheon.flight', '1'); } catch { /* noop */ }
+    try { if (broEnabled()) sessionStorage.setItem('bw.incheon.bro', '1'); } catch { /* noop */ }
     handleGateEnter('starbase', { airportDeparture: true });
   },
 });
 
 input.onKey = (e) => {
   if (incheonDep.onKey(e)) return; // [incheon-dep] 체크인·보안검색·탑승 E, 카드 닫기 Esc
+  if (broFlow?.onKey(e)) return; // [bro]
   if (placeGuides?.onKey(e)) return; // [place-guide] 남대문시장 안내판·안내원 E · 패널 Esc/1–6/←→
   if (corridor?.namsan?.cableGuide?.onKey?.(e)) return; // [cableguide] 케이블카 승강장 E/Enter: 바로 타기·다음 칸 예약
   if (arcadeGame?.onKey(e)) return; // [arcade] 오락실·범핑팡
@@ -3237,6 +3265,7 @@ function frameBody() {
     corridor.incheon?.tickPlayer?.(dt, player); // [incheon] 멀리 가면 숨김, 터미널 근처에서 실내 생성·해제
     incheonDep.update(dt); // [incheon-dep]
   }
+  broFlow?.update(dt, joined); // [bro]
 
   // 카메라
   const P = player.position;

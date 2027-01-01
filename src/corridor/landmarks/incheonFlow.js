@@ -265,7 +265,7 @@ export function createIncheonFlow(ctx) {
 
   function beginLanding(short) {
     if (landing > 0 || seq?.kind === 'flight') return;
-    landing = short ? 2.4 : 3.2;
+    landing = short ? 5.0 : 5.5;
     landEl.hidden = false;
     landEl.textContent = short ? '착륙 중…' : '곧 착륙합니다';
     cabinApi()?.setPhase('landing');
