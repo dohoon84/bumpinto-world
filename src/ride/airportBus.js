@@ -237,6 +237,20 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     const deck = new THREE.Mesh(new THREE.BoxGeometry(400, 0.9, 32), new THREE.MeshLambertMaterial({ color: '#4a4d53' }));
     deck.position.set(D3.x, y3 - 0.45, D3.z - 5); deck.castShadow = true; tempAirport.add(deck); // 3층 상판 (윗면 y3)
     tempAirport.add(plane(400, 7, '#cfc8ba', D3.x, y3 + 0.01, D3.z - 17.5)); // 3층 터미널 쪽 인도
+    // 임시 공항: 차선과 3층 하차 자리 표시 (한 메시)
+    {
+      const markMat = new THREE.MeshBasicMaterial({ color: '#e8e8df' });
+      const marks = new THREE.Group();
+      const mark = (w, d, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), markMat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); marks.add(m); };
+      for (let dx = -196; dx <= 196; dx += 12) {
+        mark(5, 0.25, D3.x + dx, y3 + 0.025, D3.z + 4.5);
+        mark(5, 0.25, D3.x + dx, y1 + 0.025, A9.z + 5);
+      }
+      const before = [...marks.children];
+      mergeByMaterial(marks);
+      before.forEach((m) => m.geometry.dispose());
+      tempAirport.add(marks);
+    }
     root.add(tempAirport);
     // 임시 3층 상판 위를 걸어도 떨어지지 않게. 실제 터미널이 지어지면 그쪽 바닥을 쓴다.
     terrain?.addGroundExtra?.((x, z, refY) => {
@@ -294,7 +308,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
   const toast = (m, sec = 3.5) => { toastEl.textContent = m; toastEl.hidden = false; toastT = sec; };
   const caption = (m, sec = 7) => { capEl.innerHTML = '<span class="ic">📢</span>' + esc(m); capEl.hidden = false; capT = sec; };
   const style = document.createElement('style');
-  style.textContent = '#airport-bus-prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.9);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;pointer-events:none;white-space:nowrap}#airport-bus-prompt b{color:#f4c430}.airport-bus-card .num{background:#111418 !important;color:#f4c430 !important}#airport-bus-card{width:350px;max-width:calc(100vw - 24px)}#airport-bus-toast{width:max-content;max-width:min(720px,90vw);box-sizing:border-box;text-align:center}#airport-bus-down{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.92);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}#airport-bus-down[hidden]{display:none}@media(max-height:480px){#airport-bus-down{bottom:64px}#airport-bus-card{width:390px}#airport-bus-prompt{bottom:64px;padding:5px 10px;font-size:12px}#airport-bus-card{left:50%;bottom:12px;transform:translateX(-50%);width:320px;gap:6px;padding:5px 8px}#airport-bus-card .num{min-width:42px;padding:4px 6px;font-size:14px}#airport-bus-toast{top:58px;font-size:12px;padding:4px 10px}#airport-bus-caption{top:auto;bottom:64px;font-size:12px;padding:4px 12px;max-width:60vw}#airport-bus-map .box{max-height:calc(100vh - 16px)}}';
+  style.textContent = '#airport-bus-prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.9);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;pointer-events:none;white-space:nowrap}#airport-bus-prompt b{color:#f4c430}.airport-bus-card .num{background:#111418 !important;color:#f4c430 !important}#airport-bus-card{width:350px;max-width:calc(100vw - 24px)}#airport-bus-toast{width:max-content;max-width:min(720px,90vw);box-sizing:border-box;text-align:center}#airport-bus-down{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.92);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}#airport-bus-down[hidden]{display:none}@media(max-height:480px){#airport-bus-down{bottom:98px}#airport-bus-card{width:390px}#airport-bus-prompt{bottom:64px;padding:5px 10px;font-size:12px}#airport-bus-card{left:50%;bottom:12px;transform:translateX(-50%);width:320px;gap:6px;padding:5px 8px}#airport-bus-card .num{min-width:42px;padding:4px 6px;font-size:14px}#airport-bus-toast{top:58px;font-size:12px;padding:4px 10px}#airport-bus-caption{top:auto;bottom:64px;font-size:12px;padding:4px 12px;max-width:60vw}#airport-bus-map .box{max-height:calc(100vh - 16px)}}';
   document.head.appendChild(style);
 
   const STOPS_OUT = [
