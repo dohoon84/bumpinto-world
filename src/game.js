@@ -3209,6 +3209,7 @@ function frameBody() {
     corridor.hangang?.tickPlayer?.(dt, player, cam);
     corridor.myeongdong?.tickPlayer?.(dt, player, cam, atmosphere); // [myeongdong] [myeongdong-cathedral] 해 방향·날씨
     corridor.seongsu?.tickPlayer?.(dt, player, cam, atmosphere, camera); // [seongsu] 사옥 층별 표시·실내 지연 생성
+    corridor.incheon?.tickPlayer?.(dt, player); // [incheon] 멀리 가면 숨김, 터미널 근처에서 실내 생성·해제
   }
 
   // 카메라

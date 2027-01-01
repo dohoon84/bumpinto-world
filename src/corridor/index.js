@@ -50,6 +50,7 @@ import { landmarkLazyEnabled, LANDMARK_NEAR_M, landmarkPrefetchM, makeNamsanMeta
 import { createNamsanNpc, namsanNpcEnabled } from './landmarks/namsanNpc.js'; // [namsan-npc]
 import { myeongdongEnabled, MYEONGDONG_FILE } from './landmarks/myeongdongFlags.js'; // [myeongdong]
 import { seongsuEnabled, SEONGSU_FILE, SEONGSU_BOUNDS, SEONGSU_SPAWN, SEONGSU_LINK } from './landmarks/seongsuFlags.js'; // [seongsu]
+import { incheonEnabled, INCHEON_BOUNDS, INCHEON_SPAWN } from './landmarks/incheonFlags.js'; // [incheon]
 import { hangangEnabled, HANGANG_DEM_FILE, HANGANG_OSM_FILE, HAP_DEM_FILE, HAP_OSM_FILE, HANGANG_TERRAIN_BAKE_FILE, HAP_TERRAIN_BAKE_FILE } from './landmarks/hangangFlags.js'; // [hangang]
 
 // streams: 탄천 지류 하도(streams.json). ?streams=0 이면 false → 예전과 같은 데이터만
@@ -164,6 +165,7 @@ export async function createCorridor({ scene, corridorData, terrain, world, rend
     }
     if (myeongdong?.ready && myeongdong.isBlocked(x, z, r)) return true; // [myeongdong] 건물·성당·노점·역 캐노피 (자체 반경 판정)
     if (seongsu?.ready && seongsu.isBlocked(x, z, r)) return true; // [seongsu] OSM 필지 · 하우스 노웨어(층별 벽·기둥)
+    if (incheon?.ready && incheon.isBlocked(x, z, r)) return true; // [incheon] 터미널 외벽·3층 도로 난간·실내 카운터
     return false;
   };
   // [gangnam-night] 카메라가 건물 안에 들어가지 않게. 로드된 상세 타일의 지붕 높이.
@@ -443,6 +445,7 @@ const gnTransit = corridorData.gangnamTransit ? mountGangnamTransit(root, corrid
   let namsanBuilding = null, hangangBuilding = null;
   let myeongdong = null, myeongdongPending = false, myeongdongBuilding = null; // [myeongdong] 항상 지연 (남산을 먼저 짓고 이음매를 맞춘다)
   let seongsu = null, seongsuPending = false, seongsuBuilding = null; // [seongsu] 항상 지연 (성수역·하우스 노웨어 근처에서 짓는다)
+  let incheon = null, incheonPending = false, incheonBuilding = null; // [incheon] 항상 지연 (공항 섬 근처에서 짓는다)
   const lazyLandmarks = landmarkLazyEnabled(params || (typeof location !== 'undefined' ? location.search : ''));
   setFlatClip(null);
   hapFlatRect = null;
@@ -598,6 +601,31 @@ const gnTransit = corridorData.gangnamTransit ? mountGangnamTransit(root, corrid
     return seongsuBuilding;
   }
 
+  // [incheon] 인천공항 제1터미널: 평지 섬, 데이터 파일 없이 코드로 짓는다
+  let incheonYieldState = null;
+  async function buildIncheon(urgent = false) {
+    if (!incheon || incheon.ready) return incheon;
+    if (incheonBuilding) {
+      if (urgent && incheonYieldState) { incheonYieldState.idle = false; incheonYieldState.budgetMs = LANDMARK_URGENT_SLICE_MS; }
+      if (urgent) landmarkBuildGate.urgent = true;
+      return incheonBuilding;
+    }
+    incheonBuilding = (async () => {
+      const done = beginLandmarkBuild(urgent);
+      try {
+        const y = makeBuildYield({ idle: !urgent });
+        incheonYieldState = y.state;
+        if (urgent) y.state.budgetMs = LANDMARK_URGENT_SLICE_MS;
+        const slicer = makeSlicer(y, { name: 'incheon' });
+        const icMod = await import('./landmarks/incheon.js');
+        incheon._bind(await icMod.createIncheonAsync({ scene: root, terrain, mobile: (() => { try { return isMobileMode(); } catch { return false; } })() }, slicer));
+        incheonPending = false;
+        return incheon;
+      } finally { done(); }
+    })();
+    return incheonBuilding;
+  }
+
   async function buildHangang(urgent = false) {
     if (!hangang || hangang.ready) return hangang;
     if (hangangBuilding) {
@@ -646,6 +674,7 @@ const gnTransit = corridorData.gangnamTransit ? mountGangnamTransit(root, corrid
     if (hangang?.root) applyTextureBudget(hangang.root);
     if (myeongdong?.root) applyTextureBudget(myeongdong.root); // [myeongdong]
     if (seongsu?.root) applyTextureBudget(seongsu.root); // [seongsu]
+    if (incheon?.root) applyTextureBudget(incheon.root); // [incheon]
   };
 
   async function ensureLandmarks(x, z, opts = {}) {
@@ -659,6 +688,7 @@ const gnTransit = corridorData.gangnamTransit ? mountGangnamTransit(root, corrid
     if (hangangPending && landmarkNeeded(hangang, x, z, opts.lookX, opts.lookZ, radius)) jobs.push(buildHangang(hurry));
     if (myeongdongPending && landmarkNeeded(myeongdong, x, z, opts.lookX, opts.lookZ, radius)) jobs.push(buildMyeongdong(hurry)); // [myeongdong]
     if (seongsuPending && landmarkNeeded(seongsu, x, z, opts.lookX, opts.lookZ, radius)) jobs.push(buildSeongsu(hurry)); // [seongsu]
+    if (incheonPending && landmarkNeeded(incheon, x, z, opts.lookX, opts.lookZ, radius)) jobs.push(buildIncheon(hurry)); // [incheon]
     if (!jobs.length) return;
     if (!wait) {
       Promise.all(jobs).then(settleLandmarks, (e) => console.warn('[landmark] background build', e));
@@ -670,7 +700,7 @@ const gnTransit = corridorData.gangnamTransit ? mountGangnamTransit(root, corrid
 
   function needsLandmark(x, z) {
     if (onIsland(x, z)) return false; // [gangnam-enter] 섬 위 순간이동은 남산·한강 메시를 기다리지 않는다
-    return landmarkNeeded(namsan, x, z) || landmarkNeeded(hangang, x, z) || landmarkNeeded(myeongdong, x, z) || landmarkNeeded(seongsu, x, z);
+    return landmarkNeeded(namsan, x, z) || landmarkNeeded(hangang, x, z) || landmarkNeeded(myeongdong, x, z) || landmarkNeeded(seongsu, x, z) || landmarkNeeded(incheon, x, z);
   }
 
   if (corridorData.namsan) {
@@ -693,6 +723,12 @@ const gnTransit = corridorData.gangnamTransit ? mountGangnamTransit(root, corrid
     seongsu = wrapLandmark({ bounds: { ...SEONGSU_BOUNDS }, boxes: [{ ...SEONGSU_BOUNDS }], spawn: { ...SEONGSU_SPAWN }, spawnY: () => SEONGSU_SPAWN.y, mini: { roads: [], buildings: [], parks: [], water: [], waterLines: [] }, liveMini: true, face: SEONGSU_SPAWN.face });
     seongsuPending = true;
     if (!lazyLandmarks) await buildSeongsu(true);
+  }
+  // [incheon] 인천공항 제1터미널 섬 (?incheon=0 이면 없음). 스텁 = 경계·도착 자리, 메시는 가까이 오면
+  if (incheonEnabled(params || (typeof location !== 'undefined' ? location.search : ''))) {
+    incheon = wrapLandmark({ bounds: { ...INCHEON_BOUNDS }, boxes: [{ ...INCHEON_BOUNDS }], spawn: { ...INCHEON_SPAWN }, spawnY: () => INCHEON_SPAWN.y, mini: { roads: [], buildings: [], parks: [], water: [], waterLines: [] }, face: INCHEON_SPAWN.face });
+    incheonPending = true;
+    if (!lazyLandmarks) await buildIncheon(true);
   }
   if (corridorData.hangang) {
     hangang = wrapLandmark(makeHangangMeta(corridorData.hangang));
@@ -807,6 +843,12 @@ const gnTransit = corridorData.gangnamTransit ? mountGangnamTransit(root, corrid
       if (bounds.islands?.length) bounds.islands.push(hb);
     }
   }
+  if (incheon?.bounds) { // [incheon] 인천공항 섬 (공항버스·순간이동으로만 온다). 다른 섬을 다 넣은 뒤에 붙인다
+    const ib = { ...incheon.bounds };
+    // 섬 목록이 없던 월드라면 지금까지의 경계 사각형(= 예전 걸을 수 있는 범위)을 첫 섬으로 두고 공항 섬을 더한다
+    if (!bounds.islands?.length) bounds.islands = [{ x0: bounds.x0, x1: bounds.x1, z0: bounds.z0, z1: bounds.z1 }];
+    bounds.islands.push(ib);
+  }
 
   const inLive = (x, z) => x >= live.x0 && x <= live.x1 && z >= live.z0 && z <= live.z1;
 
@@ -829,6 +871,7 @@ const gnTransit = corridorData.gangnamTransit ? mountGangnamTransit(root, corrid
     get hangang() { return hangang; }, // [hangang]
     get myeongdong() { return myeongdong; }, // [myeongdong]
     get seongsu() { return seongsu; }, // [seongsu]
+    get incheon() { return incheon; }, // [incheon]
     ensureNear: (x, z, opts) => ensureLandmarks(x, z, opts), // [namsan] [hangang] 텔레포트·?at= 전에 메시 생성
     needsLandmark: (x, z) => needsLandmark(x, z),
     regions, // [perf-memory] 지역 지연 로드 레지스트리(null 이면 꺼짐). 미금 등은 regions.register({...}) 로 붙는다 — docs/perf-memory.md

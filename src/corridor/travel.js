@@ -39,6 +39,10 @@ export function mountTravel({ corridor, home, teleport }) {
     const m = corridor.seongsu;
     dests.push({ id: 'seongsu', en: 'Seongsu · Haus Nowhere', ko: '성수 · 하우스 노웨어', x: m.spawn.x, z: m.spawn.z, face: () => m.face, line: '2호선', getYAt: (x, z) => m.surfaceY(x, z, 0.05) ?? m.spawnY() });
   }
+  if (corridor.incheon) { // [incheon] 제1터미널 3층 출국장 앞 (?at=incheon)
+    const m = corridor.incheon;
+    dests.push({ id: 'incheon', en: 'Incheon Airport T1', ko: '인천공항 제1터미널', x: m.spawn.x, z: m.spawn.z, face: () => m.face, getYAt: (x, z) => m.surfaceY(x, z, m.spawnY()) ?? m.spawnY() });
+  }
   if (corridor.hangang) {
     const h = corridor.hangang;
     dests.push({ id: 'hangang', en: 'Banpo Hangang Park', ko: '반포한강공원', x: h.spawn.x, z: h.spawn.z, getY: () => h.spawnY() });
