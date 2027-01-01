@@ -109,7 +109,7 @@ export function createBroZone({ scene }) {
   box(0, 0.05, -40, 36, 0.06, 16, '#b7b1a4');
   box(0, 0.07, -46, 8, 0.04, 28, '#5c6168');
   box(0, 0.5, -38, 4.5, 1.0, 1.6, '#f0c23a', true);
-  sign(label('SHUTTLE · TAXI', 'Starbase · 요금 0 bum', 6.4, 1.5), 6.4, 1.5, 0, 2.2, -37.1, 0);
+  sign(label('SHUTTLE · TAXI', 'Starbase · 요금 0 bum', 6.4, 1.5), 6.4, 1.5, 0, 3.3, -37.1, 0);
   const shuttle = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 5.2), mat('#f2f4f6'));
   body.position.y = 1.1;

@@ -38,6 +38,7 @@ export function createBroFlow(ctx) {
   let tripT = 0;
   let tripDur = 6;
   let holdArrival = true;
+  let shownStep = -1;
   const local = () => {
     const p = ctx.player().position;
     return [p.x - O.x, p.z - O.z];
@@ -168,7 +169,10 @@ export function createBroFlow(ctx) {
       if (stage === 'cbp' && z < -8.2) { /* 심사 전에는 막혀 있음 */ }
       el.dataset.stage = stage;
       const now = stepIndex();
-      stepsEl.innerHTML = steps.map((s, i) => '<span class="' + (i === now ? 'now' : '') + '">' + s + '</span>').join('');
+      if (now !== shownStep) {
+        shownStep = now;
+        stepsEl.innerHTML = steps.map((s, i) => '<span class="' + (i === now ? 'now' : '') + '">' + s + '</span>').join('');
+      }
       const c = context();
       button.hidden = !c;
       if (c) button.textContent = (ctx.mobile ? '' : 'E  ') + c.label;

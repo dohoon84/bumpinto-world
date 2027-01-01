@@ -113,7 +113,6 @@ export function createDepartureHost(ctx) {
   try {
     if (enabled && ctx.regionId === 'starbase' && sessionStorage.getItem('bw.incheon.flight')) {
       sessionStorage.removeItem('bw.incheon.flight');
-      try { sessionStorage.setItem('bw.incheon.bro', '1'); } catch { /* noop */ }
       const p = readPass();
       if (p) savePass({ ...p, used: true, stage: 'arrived' });
     }
