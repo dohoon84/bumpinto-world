@@ -71,7 +71,7 @@ export function createIncheonFlow(ctx) {
   const panel = el.querySelector('.id-panel'), action = el.querySelector('.id-action'), shade = el.querySelector('.id-shade');
   if (ctx.mobile) el.querySelector('.id-dock').classList.add('mobile');
 
-  let modal = null, seq = null, current = null;
+  let modal = null, seq = null;
   let toastUntil = 0, denyAt = 0, countdown = null, seatType = 'window';
   let lastStep = -1, lastAction = '', lastPanel = '', disposed = false;
   let savedCam = null;
@@ -270,6 +270,10 @@ export function createIncheonFlow(ctx) {
     el.addEventListener(type, (e) => { if (e.target !== el) e.stopPropagation(); });
   }
 
+  // 뒤로 가기로 이전 페이지가 복원되면 새 상태로 다시 연다
+  const onPageShow = (e) => { if (e.persisted && seq?.kind === 'flight') location.reload(); };
+  window.addEventListener('pageshow', onPageShow);
+
   let lastP = performance.now();
   function runSeq(dt) {
     const pl = ctx.player(), p = pl.position;
@@ -376,7 +380,7 @@ export function createIncheonFlow(ctx) {
 
       [x, z] = local();
       p = activePass();
-      current = seq || modal ? null : context();
+      const current = seq || modal ? null : context();
       const stage = seq?.kind === 'boarding' ? 3
         : seq?.kind === 'security' ? 1
         : !p ? 0 : p.stage !== 'airside' ? 1 : z > L.gateStart ? 2 : 3;
@@ -389,7 +393,7 @@ export function createIncheonFlow(ctx) {
       if (current?.type === 'board') {
         if (countdown == null) countdown = COUNTDOWN;
         else countdown -= dt;
-        if (countdown <= 0) { countdown = null; startBoarding(); current = null; }
+        if (countdown <= 0) { countdown = null; startBoarding(); }
       }
 
       let panelHtml = '', actionHtml = '';
@@ -422,6 +426,7 @@ export function createIncheonFlow(ctx) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      window.removeEventListener('pageshow', onPageShow);
       el.remove(); style.remove();
     },
   };

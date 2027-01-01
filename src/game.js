@@ -85,7 +85,7 @@ import { holdingQty, onHoldings, replaceHoldings, setHoldingQty } from './gifts/
 import { mountInventory } from './inventory.js'; // [inventory]
 import { loadCorridorData, createCorridor, corridorTerrainData } from './corridor/index.js'; // [corridor]
 import { mountTravel } from './corridor/travel.js'; // [corridor]
-import { createDepartureHost } from './corridor/landmarks/incheonPass.js'; // [incheon-dep]
+import { createDepartureHost, airportFlight, pendingAirportFlight } from './corridor/landmarks/incheonPass.js'; // [incheon-dep]
 import { mountPerfHud } from './corridor/perfHud.js'; // [corridor]
 import { mountAttribution } from './attribution.js'; // [attrib]
 import { mountBgm } from './bgm/index.js'; // [bgm] ?bgm=0 이면 끔
@@ -192,7 +192,7 @@ if (fromRegion && !shot) {
   // 나라가 바뀌었을 때만 비행기(보딩패스), 같은 나라면 일반 입장 로딩
   if (isFlightBetween(fromRegion, region)) {
     arrivalFlightScreen.show(getFlightLines(entryRegion()), {
-      flight: { from: fromRegion, to: entryRegion() }, // [corridor] 고른 역이 도착지
+      flight: pendingAirportFlight() && region.id === 'starbase' ? airportFlight(fromRegion, entryRegion()) : { from: fromRegion, to: entryRegion() }, // [corridor] 고른 역이 도착지
       minMs: 3400,
       startProgress: 0.22,
     });
@@ -218,7 +218,7 @@ const handleGateEnter = (chosenRegionId = region.id, gateOpts = undefined) => {
     if (isFlightBetween(region, targetRegion)) {
       const dest = entryRegion(targetRegion, corridorAt); // [corridor] 고른 역이 있으면 그 역 이름
       screen.show(getFlightLines(dest), {
-        flight: { from: region, to: dest },
+        flight: gateOpts?.airportDeparture ? airportFlight(region, dest) : { from: region, to: dest },
         minMs: 3400,
       });
     } else {
@@ -2561,7 +2561,7 @@ const incheonDep = createDepartureHost({
     const u = new URL(location.href);
     if (u.searchParams.has('at')) { u.searchParams.delete('at'); history.replaceState(null, '', u.toString()); }
     try { sessionStorage.setItem('bw.incheon.flight', '1'); } catch { /* noop */ }
-    handleGateEnter('starbase');
+    handleGateEnter('starbase', { airportDeparture: true });
   },
 });
 const perfHud = mountPerfHud({ renderer, corridor, params });

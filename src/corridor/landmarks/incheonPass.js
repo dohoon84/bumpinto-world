@@ -14,16 +14,23 @@ export function incheonDepEnabled(search = typeof location !== 'undefined' ? loc
   return q.get('incheon') !== '0' && q.get('incheondep') !== '0';
 }
 
-let cache = null;
+let cache = null, loaded = false;
 export function readPass() {
+  if (loaded) return cache;
+  loaded = true;
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      if (p && p.destination === 'starbase' && DEP_GATES.some((g) => g.gate === p.gate)) return p;
+      if (p && p.destination === 'starbase' && DEP_GATES.some((g) => g.gate === p.gate)) cache = p;
     }
   } catch { /* 저장소를 못 쓰면 메모리에 둔다 */ }
   return cache;
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === KEY || e.key === null) { cache = null; loaded = false; }
+  });
 }
 
 export function savePass(p) {
@@ -82,6 +89,20 @@ export function walletPassHtml(en = false) {
   if (!incheonDepEnabled()) return '';
   const p = readPass();
   return p ? passHtml(p, en) : '';
+}
+
+/** 공항에서 출발한 비행만 기존 비행 화면의 출발지를 인천공항으로 표시한다 */
+export function airportFlight(from, to) {
+  const p = readPass();
+  if (!p || !incheonDepEnabled()) return { from, to };
+  return {
+    from: { ...from, airportCode: 'ICN', airportName: '인천국제공항 제1터미널', enAirportName: 'Incheon Airport T1' },
+    to,
+    details: [p.flight, 'GATE ' + p.gate, p.seat].join('  ·  '),
+  };
+}
+export function pendingAirportFlight() {
+  try { return incheonDepEnabled() && sessionStorage.getItem('bw.incheon.flight') === '1'; } catch { return false; }
 }
 
 /** 게임 연결부: 인천공항 실내가 있을 때만 출국 컨트롤러를 불러오고, 멀어지면 해제한다 */

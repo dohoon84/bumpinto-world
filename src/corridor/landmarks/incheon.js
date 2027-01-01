@@ -192,7 +192,7 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
       const p0 = a0 + ((a1 - a0) * i) / n, p1 = a0 + ((a1 - a0) * (i + 1)) / n;
       const u0 = (p0 - a0) / 48, u1 = (p1 - a0) / 48;
       const view = dep && axis === 'x' && fixed === ZA && p0 >= -DEP_LAYOUT.halfW && p1 <= DEP_LAYOUT.halfW;
-      const bridge = view && DEP_GATES.some((g) => Math.abs((p0 + p1) / 2 - g.x) < 2.2);
+      const bridge = view && DEP_GATES.some((g) => p1 > g.x - 2.1 && p0 < g.x + 2.1);
       if (bridge) {
         clearGlass.quad(P(p0, Y3 + 3.6), P(p1, Y3 + 3.6), P(p1, top(p1)), P(p0, top(p0)), [u0, 0.45, u1, 1]);
       } else {
@@ -308,8 +308,7 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
     // 출국장 안쪽(보안검색에서 55 m 이내)으로 오면 불러오고, 멀어지면 해제
     const d = Math.hypot(Math.max(0, Math.abs(lx) - DEP_LAYOUT.halfW), Math.max(0, lz - DEP_LAYOUT.securityZ, -74 - lz));
     if (near && d < 55) void ensureAirside();
-    else if (!near && (y < Y3 - 3 || d > 120)) dropAirside();
-    else if (d > 120) dropAirside();
+    else if (y < Y3 - 3 || d > 120) dropAirside();
     airside?.update(dt);
   }
 
@@ -360,7 +359,8 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
       const [lx, lz] = incheonLocal(x, z);
       if (x < B.x0 + 1 || x > B.x1 - 1 || z < B.z0 + 1 || z > B.z1 - 1) return true;
       const on3 = (lastP?.y ?? Y3) > Y3 - 3;
-      if (dep && on3 && Math.abs(lx) <= HALF_L && lz < DEP_LAYOUT.securityZ + 0.6 + r && lz > -73.8) {
+      if (dep && on3 && Math.abs(lx) <= HALF_L && lz < DEP_LAYOUT.securityZ + 0.6 + (r || 0) && lz > -73.8) {
+        r = r || 0;
         // 보안검색 입구와 출국심사는 안내된 절차로만 지난다
         if (!cleared()) {
           if (lz < DEP_LAYOUT.securityZ + 0.4 + r) return true;

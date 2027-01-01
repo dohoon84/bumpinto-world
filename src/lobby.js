@@ -49,6 +49,7 @@ function createEnterScreen() {
           <span class="city"></span>
         </div>
       </div>
+      <p class="enter-flight-details" hidden style="margin:-6px 0 14px;font-weight:800;color:#123a80;letter-spacing:.04em"></p>
       <p class="enter-line" role="status" aria-live="polite"></p>
       <div class="enter-track" aria-hidden="true"><div class="enter-fill"></div></div>
     </div>`;
@@ -114,6 +115,9 @@ function createEnterScreen() {
         flightBox.hidden = true;
         minDuration = opts?.minMs || ENTER_MIN_MS;
       }
+      const details = card.querySelector('.enter-flight-details');
+      details.hidden = !flight?.details;
+      details.textContent = flight?.details || '';
       const fallback = en ? ENTER_LINES_EN : ENTER_LINES;
       const lines = Array.isArray(customLines) && customLines.length ? customLines : fallback;
       activeLines = lines;
