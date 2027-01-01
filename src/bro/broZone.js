@@ -328,13 +328,15 @@ export function createBroZone({ scene }) {
   facade(2.8, 14.0, -32.2);
   box(0, 4.3, -32.2, 5.6, 1.0, 0.4, '#f6f1e6');
   sign(label('ARRIVALS EXIT', '도착 출구', 6.2, 1.4), 4.0, 0.9, 0, 4.25, -31.98, 0);
-  sign(label('BRO', 'Brownsville / South Padre Island International Airport', 14, 3.2), 5.6, 1.05, 0, 4.5, -32.46, Math.PI);
 
   // 바깥 승차장, 출구 캐노피, 짧은 도로
   box(0, 0.05, -40, 36, 0.06, 16, '#cfc6b2');
   box(0, 0.07, -48, 8, 0.04, 32, '#5c6168');
   box(0, 3.85, -37.2, 16, 0.22, 9.6, '#f4efe4');
   box(0, 3.83, -42.0, 16.1, 0.36, 0.12, '#234f7c');
+  // 출구 캐노피에 가리지 않도록 캐노피 앞쪽 위에 공항 표지를 단다
+  box(0, 4.43, -41.96, 5.8, 1.0, 0.12, '#0d2c5c');
+  sign(label('BRO', 'Brownsville / South Padre Island International Airport', 14, 3.2), 5.6, 0.9, 0, 4.43, -42.03, Math.PI);
   for (const x of [-7.2, 7.2]) for (const z of [-33.4, -41]) box(x, 1.88, z, 0.32, 3.76, 0.32, '#e7e0d2', true);
   box(0, 3.73, -37.2, 15.9, 0.02, 9.5, '#fbf8f1');
   for (const x of [-4, 0, 4]) box(x, 3.71, -37.2, 0.35, 0.02, 7.5, '#fffdf2');
