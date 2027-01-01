@@ -14,7 +14,7 @@ const CSS = `
 #incheon-dep .id-steps span { padding:5px 10px; border-radius:999px; }
 #incheon-dep .id-steps .now { background:#ffd23f; color:#172642; }
 #incheon-dep .id-steps .done { color:#fff; }
-#incheon-dep .id-dock { position:absolute; left:50%; bottom:76px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; width:max-content; max-width:calc(100vw - 24px); }
+#incheon-dep .id-dock { position:absolute; left:50%; bottom:116px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; width:max-content; max-width:calc(100vw - 24px); }
 #incheon-dep .id-action { pointer-events:auto; padding:12px 22px; border-radius:16px; background:#ffd23f; color:#13264a; font-size:16px; font-weight:900; box-shadow:0 5px 0 #b58b0b,0 8px 20px #0004; }
 #incheon-dep .id-action:active { transform:translateY(3px); box-shadow:0 2px 0 #b58b0b; }
 #incheon-dep .id-action kbd { display:inline-block; margin-right:8px; padding:1px 8px; border-radius:7px; background:#13264a; color:#fff; font:800 14px inherit; }
@@ -311,9 +311,9 @@ export function createIncheonFlow(ctx) {
     const turn = Math.atan2(Math.sin(0 - cam.yaw), Math.cos(0 - cam.yaw));
     const k = Math.min(1, dt * 5);
     cam.yaw += turn * k;
-    const wantDist = seq.kind === 'boarding' && p.z - T.z < -68 ? 3.0 : 5.5;
+    const wantDist = seq.kind === 'boarding' && p.z - T.z < -68 ? 3.0 : 4.8;
     cam.dist += (wantDist - cam.dist) * k;
-    cam.pitch += (0.16 - cam.pitch) * k;
+    cam.pitch += ((seq.kind === 'security' ? 0.30 : 0.16) - cam.pitch) * k;
     ctx.animate(seq.speed, dt);
   }
 
@@ -398,14 +398,20 @@ export function createIncheonFlow(ctx) {
         const pct = Math.round(100 * done / Math.max(1, seq.list.length - 1));
         panelHtml = '<b class="title">' + escapeHtml(seq.label || '이동 중') + '</b><div class="id-bar"><i style="width:' + pct + '%"></i></div>';
       } else if (!modal && current?.type === 'board') {
-        panelHtml = '<b class="title">탑승구 ' + p.gate + ' · ' + p.flight + ' · Starbase, TX</b><div class="sub">좌석 ' + p.seat + ' · ' + Math.ceil(countdown ?? COUNTDOWN) + '초 후 자동으로 탑승합니다</div>'
+        panelHtml = '<b class="title">탑승구 ' + p.gate + ' · ' + p.flight + ' · Starbase, TX</b><div class="sub">좌석 ' + p.seat + ' · <span data-countdown>' + Math.ceil(countdown ?? COUNTDOWN) + '</span>초 후 자동으로 탑승합니다</div>'
           + '<button type="button" class="id-action" data-dep="board">' + keyLabel() + '탑승하기</button>';
       } else if (!modal && current) {
         if (current.type === 'other') panelHtml = '<div class="sub" style="margin:0">' + escapeHtml(current.label) + '</div>';
         else actionHtml = keyLabel() + escapeHtml(current.label);
       }
       panel.hidden = !panelHtml;
-      lastPanel = setHtml(panel, panelHtml, lastPanel);
+      const countEl = panel.querySelector('[data-countdown]');
+      const stripCount = (html) => html.replace(/<span data-countdown>[^<]*<\/span>/, '');
+      if (countEl && panelHtml.includes('data-countdown') && stripCount(lastPanel) === stripCount(panelHtml)) {
+        // 카운트다운 중 탑승 버튼을 다시 만들지 않아 누른 순간 클릭이 사라지지 않게 한다
+        const value = String(Math.ceil(countdown ?? COUNTDOWN));
+        if (countEl.textContent !== value) countEl.textContent = value;
+      } else lastPanel = setHtml(panel, panelHtml, lastPanel);
       action.hidden = !actionHtml;
       lastAction = setHtml(action, actionHtml, lastAction);
       a.airside?.setGateInfo(p, countdown);

@@ -179,10 +179,10 @@ export function createIncheonAirside({ parent, mobile = false }) {
     block(cx - hw, cx + hw, cz - hd, cz + hd);
   };
   // 양옆 매장: 서쪽 매장은 동쪽을, 동쪽 매장은 서쪽을 본다
-  for (const cz of [-29, -41]) {
-    shop(-15, cz, 'east');
-    shop(13, cz, 'west');
-  }
+  shop(-11, -29, 'east');
+  shop(10, -29, 'west');
+  shop(-11, -44.3, 'south');
+  shop(10, -44.3, 'south');
   shop(-31, -36.5, 'east');
   shop(29, -36.5, 'west');
   shop(-48, -26, 'south');
@@ -196,7 +196,7 @@ export function createIncheonAirside({ parent, mobile = false }) {
   floorSign(['면세구역 ↑', 'DUTY FREE'], -5.8, -25.5, 5.2, 2.2, '#0f7a4a');
   floorSign(['탑승구 11 · 12 · 13 · 14 ↑', 'GATES'], 2.6, -29, 7, 2.8);
   floorSign(['← 11 · 12     13 · 14 →', '탑승구 GATES'], 2.6, -37.5, 7, 2.8);
-  floorSign(['탑승구 11 – 14 ↑', 'STARBASE, TX'], -5.6, -44.5, 5.2, 2.6);
+  floorSign(['탑승구 11 – 14 ↑', 'STARBASE, TX'], -0.7, -44.5, 5.2, 2.6);
   floorSign(['← 탑승구 11 · 12', 'GATES 11 · 12'], -33, -55.5, 7, 2.6);
   floorSign(['탑승구 13 · 14 →', 'GATES 13 · 14'], 33, -55.5, 7, 2.6);
   for (const z of [-34, -46]) {
@@ -277,12 +277,12 @@ export function createIncheonAirside({ parent, mobile = false }) {
     const o = new THREE.Object3D(); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(sx, sy, sz); o.updateMatrix(); return o.matrix.clone();
   };
   for (const g of DEP_GATES) {
-    // 비행기 기수는 -x, 동체는 탑승교 끝에 나란히 선다
+    // 먼저 x축 방향으로 만든 뒤 회전한다
+    const bStart = b.count, lStart = bright.count;
     const cx = g.x + 12, cz = -99.2, cy = 8.4;
     addGeo(new THREE.CylinderGeometry(3.1, 3.1, 25, 16), M(cx, cy, cz, 1, 1, 1, 0, 0, Math.PI / 2), '#f5f6f7');
     addGeo(new THREE.SphereGeometry(3.1, 16, 10), M(cx - 12.5, cy, cz, 1.55, 1, 1), '#f5f6f7');
     addGeo(new THREE.ConeGeometry(3.1, 11, 16), M(cx + 18, cy + 0.6, cz, 1, 1, 1, 0, 0, -Math.PI / 2), '#e9edf0');
-    addGeo(new THREE.CylinderGeometry(3.13, 3.13, 25, 16), M(cx, cy - 0.05, cz, 0.22, 1, 1.001, 0, 0, Math.PI / 2), '#f5f6f7');
     // 파란 띠(글자·로고 없음)
     b.box(cx, cy - 0.75, cz + 3.02, 25, 0.55, 0.16, 0, undefined, C('#1764b0'));
     b.box(cx, cy - 0.75, cz - 3.02, 25, 0.55, 0.16, 0, undefined, C('#1764b0'));
@@ -290,6 +290,7 @@ export function createIncheonAirside({ parent, mobile = false }) {
     for (let k = 0; k < 24; k++) {
       const x = cx - 11.5 + k;
       bright.box(x, cy + 0.65, cz + 3.08, 0.48, 0.66, 0.08, 0, undefined, C('#203b5c'));
+      bright.box(x, cy + 0.65, cz - 3.08, 0.48, 0.66, 0.08, 0, undefined, C('#203b5c'));
     }
     // 조종석 창
     bright.box(cx - 15.2, cy + 1.15, cz, 1.4, 0.85, 4.4, 0, undefined, C('#203b5c'));
@@ -321,6 +322,18 @@ export function createIncheonAirside({ parent, mobile = false }) {
       for (const dz of lx === cx - 12 ? [0] : [-2, 2]) {
         b.box(lx, 2.6, cz + dz, 0.35, 5.2, 0.35, 0, undefined, C('#7b8793'));
         addGeo(new THREE.CylinderGeometry(0.75, 0.75, 0.6, 10), M(lx, 0.78, cz + dz, 1, 1, 1, Math.PI / 2, 0, 0), '#2c3036');
+      }
+    }
+    // 기수를 터미널 쪽으로 향한 배치: 창밖에서 기수·양쪽 날개·꼬리날개가 보인다
+    const sc = 0.8;
+    const ox = g.x - 2.3 - 3.1 * sc, oz = -93.5 - 9 * sc;
+    for (const [buf, from] of [[b, bStart], [bright, lStart]]) {
+      for (let i = from; i < buf.count; i++) {
+        const k = i * 3, dx = buf.p[k] - cx, dz = buf.p[k + 2] - cz;
+        buf.p[k] = ox + dz * sc;
+        buf.p[k + 2] = oz - dx * sc;
+        const nx = buf.n[k], nz = buf.n[k + 2];
+        buf.n[k] = nz; buf.n[k + 2] = -nx;
       }
     }
     // 계류장 유도선
