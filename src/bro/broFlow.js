@@ -5,6 +5,7 @@ import { createTripOverlay } from '../ride/trip.js';
 const CSS = `
 #bro-flow { position:fixed; inset:0; pointer-events:none; z-index:45; font-family:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo',sans-serif; color:#102447; }
 #bro-flow [hidden] { display:none !important; }
+body.in-bro #rs-btns, body.in-bro .m-ev-launch, body.in-bro .m-ev-row { display:none !important; }
 #bro-flow .bro-steps { position:absolute; top:76px; left:50%; transform:translateX(-50%); display:flex; gap:4px; padding:6px; background:#0e2450ee; border-radius:999px; color:#d5e3fa; font-size:12px; font-weight:800; white-space:nowrap; }
 #bro-flow.bro-mobile .bro-steps { top:auto; bottom:168px; left:12px; transform:none; font-size:10px; padding:4px; }
 #bro-flow.bro-mobile .bro-steps span { padding:3px 6px; }
@@ -39,6 +40,12 @@ export function createBroFlow(ctx) {
   let tripDur = 6;
   let holdArrival = true;
   let shownStep = -1;
+  let savedStage = '';
+  function saveStage() {
+    if (stage === savedStage || stage === 'done') return;
+    savedStage = stage;
+    try { sessionStorage.setItem('bw.incheon.broInside', stage); } catch { /* noop */ }
+  }
   const local = () => {
     const p = ctx.player().position;
     return [p.x - O.x, p.z - O.z];
@@ -107,16 +114,27 @@ export function createBroFlow(ctx) {
         holdArrival = false;
         this.placeArrival();
       }
-      ctx.zone.update?.(dt);
       if (toastUntil && performance.now() > toastUntil) { toastEl.hidden = true; toastUntil = 0; }
+      if (stage === 'done') return;
+      ctx.zone.update?.(dt);
       const p = ctx.player().position;
       const inside = ctx.zone.contains(p.x, p.z);
       el.hidden = !inside || stage === 'done';
-      if (!inside && stage !== 'done') return;
+      if (!inside && stage !== 'done') {
+        // 다른 이동 수단으로 BRO를 벗어나도 구역을 치운다
+        if (joined && !holdArrival) {
+          stage = 'done';
+          seq = null;
+          busy = false;
+          ctx.onLeave?.();
+        }
+        return;
+      }
+      if (joined && !holdArrival) saveStage();
       if (seq?.kind === 'drive') {
         seq.t += dt;
         const sh = ctx.zone.shuttle;
-        sh.position.z = O.z - 41.5 - Math.min(18, seq.t * 6);
+        sh.position.z = O.z - 39.5 - Math.min(18, seq.t * 6);
         p.x = sh.position.x;
         p.z = sh.position.z;
         p.y = 0.4;
@@ -177,16 +195,34 @@ export function createBroFlow(ctx) {
       }
       const c = context();
       button.hidden = !c;
-      if (c) button.textContent = (ctx.mobile ? '' : 'E  ') + c.label;
+      if (c && button.textContent !== (ctx.mobile ? '' : 'E  ') + c.label) button.textContent = (ctx.mobile ? '' : 'E  ') + c.label;
       panel.hidden = true;
       void x;
     },
     placeArrival() {
       const p = ctx.player();
+      const prev = ctx.resumeStage;
       p.position.set(BRO_ARRIVAL.x, 0.12, BRO_ARRIVAL.z);
       p.rotation.y = BRO_ARRIVAL.yaw;
       stage = 'gate';
-      toast('BRO 도착 · 탑승교를 지나 입국장으로 가세요', 3600);
+      if (prev === 'bags') {
+        ctx.zone.setCbpOpen(true);
+        p.position.set(O.x, 0.12, O.z - 11);
+        stage = 'bags';
+        toast('BRO 입국장 · 수하물 찾는 곳으로 가세요', 3600);
+      } else if (prev === 'exit') {
+        ctx.zone.setCbpOpen(true);
+        p.position.set(O.x, 0.12, O.z - 30);
+        stage = 'exit';
+        toast('BRO 도착 출구 · 출구로 나가세요', 3600);
+      } else if (prev === 'ride') {
+        ctx.zone.setCbpOpen(true);
+        p.position.set(O.x, 0.12, O.z - 35);
+        stage = 'ride';
+        toast('BRO 출구 승차장 · 셔틀을 타세요', 3600);
+      } else {
+        toast('BRO 도착 · 탑승교를 지나 입국장으로 가세요', 3600);
+      }
     },
   };
 }

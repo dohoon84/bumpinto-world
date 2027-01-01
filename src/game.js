@@ -88,7 +88,7 @@ import { mountTravel } from './corridor/travel.js'; // [corridor]
 import { createDepartureHost, airportFlight, pendingAirportFlight } from './corridor/landmarks/incheonPass.js'; // [incheon-dep]
 import { broEnabled, BRO_BOUNDS, createBroZone } from './bro/broZone.js'; // [bro]
 import { createBroFlow } from './bro/broFlow.js'; // [bro]
-let broFlow = null; let broZone = null;
+let broFlow = null; let broZone = null; let broRecover = null; let broBlockedInstalled = false; let broLeft = false;
 import { mountPerfHud } from './corridor/perfHud.js'; // [corridor]
 import { mountAttribution } from './attribution.js'; // [attrib]
 import { mountBgm } from './bgm/index.js'; // [bgm] ?bgm=0 이면 끔
@@ -2716,33 +2716,54 @@ leaveBtn.onclick = () => {
 };
 // [incheon-dep] 인천공항 출국 흐름 (?incheondep=0 이면 끔)
 // [bro] 인천 출발편은 스타베이스가 아니라 BRO 구역에 내린다
-if (region.id !== 'starbase') { try { localStorage.removeItem('bw.incheon.broInside'); } catch { /* noop */ } } // [bro]
+// BRO에 머무는 동안의 단계는 이 탭의 sessionStorage에 저장한다
+try { localStorage.removeItem('bw.incheon.broInside'); } catch { /* noop */ }
+if (region.id !== 'starbase') { try { sessionStorage.removeItem('bw.incheon.broInside'); } catch { /* noop */ } } // [bro]
 if (region.id === 'starbase' && broEnabled()) {
   let wantBro = false;
-  try { wantBro = sessionStorage.getItem('bw.incheon.bro') === '1'; } catch { /* noop */ }
-  // BRO 안에 있는 동안 새로고침해도 빈 좌표가 아니라 BRO 게이트로 돌아오게 표시를 남긴다
-  let resumeBro = false;
-  try { resumeBro = localStorage.getItem('bw.incheon.broInside') === '1'; } catch { /* noop */ }
-  if (wantBro || resumeBro) {
-    try { sessionStorage.removeItem('bw.incheon.bro'); } catch { /* noop */ }
-    try { localStorage.setItem('bw.incheon.broInside', '1'); } catch { /* noop */ }
+  let resumeBro = '';
+  try {
+    wantBro = sessionStorage.getItem('bw.incheon.bro') === '1';
+    resumeBro = sessionStorage.getItem('bw.incheon.broInside') || '';
+  } catch { /* noop */ }
+  const startBro = (resumeStage = '') => {
+    try {
+      sessionStorage.removeItem('bw.incheon.bro');
+      sessionStorage.setItem('bw.incheon.broInside', resumeStage || 'gate');
+    } catch { /* noop */ }
     broZone = createBroZone({ scene });
-    const baseBlocked = world.isBlocked.bind(world);
-    world.isBlocked = (x, z, r) => baseBlocked(x, z, r) || (broZone ? broZone.blocks(x, z, r || 0.35) : false);
+    if (!broBlockedInstalled) {
+      broBlockedInstalled = true;
+      const baseBlocked = world.isBlocked.bind(world);
+      world.isBlocked = (x, z, r) => baseBlocked(x, z, r) || (broZone ? broZone.blocks(x, z, r || 0.35) : false);
+    }
+    document.getElementById('bro-flow')?.remove();
     broFlow = createBroFlow({
       mobile: mobileMode,
       player: () => player,
       zone: broZone,
+      resumeStage,
       starbaseArrival: { x: 0, z: 0, y: 0 },
       onLeave: () => {
-        try { localStorage.removeItem('bw.incheon.broInside'); } catch { /* noop */ }
+        broLeft = true;
+        try { sessionStorage.removeItem('bw.incheon.broInside'); } catch { /* noop */ }
         broZone?.dispose();
         broZone = null;
-        document.getElementById('rs-btns')?.style.removeProperty('display');
+        document.body.classList.remove('in-bro');
       },
     });
+    document.body.classList.add('in-bro');
     broFlow.placeArrival();
-  }
+  };
+  if (wantBro) startBro();
+  else if (resumeBro) startBro(resumeBro);
+  // 저장된 위치가 BRO 좌표인데 구역이 없으면 BRO를 다시 만들고 게이트에 세운다
+  broRecover = () => {
+    const p = player.position;
+    if (!broZone && joined && !broLeft && p.x >= BRO_BOUNDS.x0 && p.x <= BRO_BOUNDS.x1 && p.z >= BRO_BOUNDS.z0 && p.z <= BRO_BOUNDS.z1) {
+      startBro(p.z < 8 ? 'ride' : 'gate');
+    }
+  };
 }
 const incheonDep = createDepartureHost({
   regionId: region.id, mobile: mobileMode, cam,
@@ -3276,11 +3297,8 @@ function frameBody() {
     corridor.incheon?.tickPlayer?.(dt, player); // [incheon] 멀리 가면 숨김, 터미널 근처에서 실내 생성·해제
     incheonDep.update(dt); // [incheon-dep]
   }
+  broRecover?.(); // [bro]
   broFlow?.update(dt, joined); // [bro]
-  if (broZone) { // [bro] 미니맵과 겹치는 스타베이스 쇼 버튼은 BRO에 있는 동안 숨긴다
-    const rs = document.getElementById('rs-btns');
-    if (rs && rs.style.display !== 'none') rs.style.display = 'none';
-  }
 
   // 카메라
   const P = player.position;

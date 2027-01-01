@@ -516,9 +516,17 @@ export function createBroZone({ scene }) {
     contains(x, z) {
       return x >= BRO_BOUNDS.x0 && x <= BRO_BOUNDS.x1 && z >= BRO_BOUNDS.z0 && z <= BRO_BOUNDS.z1;
     },
+    get beltTime() { return beltT; },
     dispose() {
+      const dome = scene.getObjectByName('sky-dome');
+      if (dome && domeVisible !== null) dome.visible = domeVisible;
       root.removeFromParent();
-      for (const o of owned) o.dispose?.();
+      root.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+      for (const t of reusedTaxis) disposeTaxi(t);
+      for (const car of parkedCars) car.traverse((o) => {
+        if (o.isMesh) { o.geometry?.dispose(); if (!Array.isArray(o.material)) o.material?.dispose?.(); }
+      });
+      for (const o of new Set(owned)) o.dispose?.();
     },
   };
 }
