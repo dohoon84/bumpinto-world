@@ -49,7 +49,7 @@ function createEnterScreen() {
           <span class="city"></span>
         </div>
       </div>
-      <p class="enter-flight-details" hidden style="margin:-6px 0 14px;font-weight:800;color:#123a80;letter-spacing:.04em"></p>
+      <p class="enter-flight-details" hidden style="margin:0 0 14px;padding:6px 10px;border-radius:10px;background:#e8f0ff;font-weight:800;color:#123a80;letter-spacing:.04em"></p>
       <p class="enter-line" role="status" aria-live="polite"></p>
       <div class="enter-track" aria-hidden="true"><div class="enter-fill"></div></div>
     </div>`;
