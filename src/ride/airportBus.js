@@ -259,7 +259,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     root.add(tempAirport);
     // 임시 3층 상판 위를 걸어도 떨어지지 않게. 실제 터미널이 지어지면 그쪽 바닥을 쓴다.
     terrain?.addGroundExtra?.((x, z, refY) => {
-      if (corridor.incheon?.ready) return null;
+      if (corridor.incheon) return null;
       if (Math.abs(x - D3.x) <= 200 && Math.abs(z - (D3.z - 5)) <= 16 && refY >= y3 - 1) return y3;
       return null;
     });
@@ -352,7 +352,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
   // 터미널이 아직 없는 동안: 임시 3층에서 1층 9A로 내려갈 수 있는 버튼
   const downBtn = document.createElement('button'); downBtn.type = 'button'; downBtn.id = 'airport-bus-down'; downBtn.hidden = true; document.body.appendChild(downBtn);
   downBtn.addEventListener('click', () => {
-    if (rs || corridor.incheon?.ready) return;
+    if (rs || corridor.incheon) return;
     const p = pl().position;
     if (Math.abs(p.x - D3.x) > 200 || Math.abs(p.z - D3.z) > 40 || p.y < 4) return;
     p.set(A9.x + 8, A9.y, A9.z - 6);
@@ -704,7 +704,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     {
       const p = pl().position;
       const air = Math.hypot(p.x - D3.x, p.z - D3.z) < 1200;
-      tempAirport.visible = air && !corridor.incheon?.ready;
+      tempAirport.visible = air && !corridor.incheon;
       stop9A.group.visible = air;
       stopBoard.group.visible = Math.hypot(p.x - bs.x, p.z - bs.z) < 500;
       stopAlight.group.visible = Math.hypot(p.x - as.x, p.z - as.z) < 500;
@@ -735,7 +735,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     renderCard();
     {
       const p = pl().position;
-      const showDown = !rs && !corridor.incheon?.ready && Math.abs(p.x - D3.x) <= 200 && Math.abs(p.z - (D3.z - 5)) <= 16 && p.y > 4;
+      const showDown = !rs && !corridor.incheon && Math.abs(p.x - D3.x) <= 200 && Math.abs(p.z - (D3.z - 5)) <= 16 && p.y > 4;
       if (showDown) { const t = L('↓ 1층 9A 승차장으로 내려가기', '↓ Go down to 1F platform 9A'); if (downBtn.textContent !== t) downBtn.textContent = t; }
       if (downBtn.hidden === showDown) downBtn.hidden = !showDown;
     }
