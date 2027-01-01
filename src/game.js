@@ -3383,7 +3383,6 @@ requestAnimationFrame(frame);
 
 // 스크린샷/디버그용 훅
 window.__jj = {
-  incheonDep: () => incheonDep.debug(), // [incheon-dep] 테스트용
   get placeGuide() { return placeGuides?.get('namdaemun') || null; }, // [place-guide] 테스트·모바일 HUD
   placeGuides,
   createAvatar,
@@ -3395,6 +3394,7 @@ ready: bootReady, region, tower, renderer, corridor, namsan: corridor?.namsan ||
 
   bungeo, // [bungeo]
   launch, roadster, trucks, bike: adminBike, giftRides, inventory, data, world, worldRoot, npcs, transit, camera, cam, ov, setMode, terrain, taxis, jzTraffic, police, weather: atmosphere, umbrellas, dogPark, strayCats, // [terrain] [taxi] [roadster] [tower] [launch] [truck] [bike] [roadbike] [inventory]
+  incheonDep: () => incheonDep.debug(), // [incheon-dep] 테스트용
   get player() { return player; },
   get arriving() { return arriving; }, // [arrivefix]
   gateEnter(at) { if (!joined) return; setPassportActive(true); pauseWorldSession(); handleGateEnter(region.id, at ? { at } : undefined); }, // [arrivefix] 테스트용: 게임 안 🌏 → 역 고르기와 같은 흐름
