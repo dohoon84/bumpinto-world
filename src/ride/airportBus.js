@@ -475,6 +475,21 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     const vAllow = Math.sqrt(2 * 3.0 * gap);
     return Math.max(0, Math.min(vAllow, gap / Math.max(dt, 1e-3)));
   }
+  function dwellBusAhead(path, s, curb) {
+    if (!path.city || !obstacles) return false;
+    const me = curbPose(path, s, curb), lane = path.drive.at(s);
+    for (const o of others(me.x, me.z)) {
+      if (!o.bus || !o.dwell) continue;
+      if ((o.dx ?? 0) * me.dx + (o.dz ?? 0) * me.dz < 0.3) continue;
+      const rx = o.x - me.x, rz = o.z - me.z;
+      const ahead = rx * me.dx + rz * me.dz;
+      if (ahead <= 0 || ahead > LOOK) continue;
+      const latMe = Math.abs(rx * -me.dz + rz * me.dx);
+      const latLane = Math.abs((o.x - lane.x) * -lane.dz + (o.z - lane.z) * lane.dx);
+      if (Math.min(latMe, latLane) <= LAT) return true;
+    }
+    return false;
+  }
 
   // ---------- 대기 버스 (플레이어가 타기 전) ----------
   // 정자 07051: 주기마다 다가와 서고 떠난다. 공항 9A: 같은 주기로 서 있다가 떠난다.
@@ -647,7 +662,12 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
       if (r.dir === 'ret' && target - r.s < 160) announceOnce(r, 'jz2', '이번 정류장은 정자역입니다. 내리실 문은 오른쪽입니다.', 'This stop is Jeongja Station.');
       if (r.dir === 'out' && target - r.s < 120) announceOnce(r, 't1b', '이번 정류장은 인천공항 제1여객터미널 3층 출국장입니다.', 'This stop is Incheon Airport Terminal 1, 3F Departures.');
       const pull = r.dir === 'ret' ? clamp(1 - (target - r.s) / 40, 0, 1) : 0;
-      const done = drive(r, dt, target, r.dir === 'out' ? V_AIR : V_CITY, path, pull);
+      let done = drive(r, dt, target, r.dir === 'out' ? V_AIR : V_CITY, path, pull);
+      // 정자역 07049 정류장 25m 안에서 앞차(정차 중인 버스 등) 때문에 멈춰 있으면 줄 서서 하차한다.
+      if (!done && r.dir === 'ret' && target - r.s <= 25 && r.v < 0.25) {
+        r.stopWait = (r.stopWait || 0) + dt;
+        if (r.stopWait >= (dwellBusAhead(path, r.s, pull) ? 3 : 8)) done = true;
+      } else if (r.v >= 0.5) r.stopWait = 0;
       placeBus(path, r.s, dt, pull);
       sound.busEngine?.(r.v, false);
       seatPlayer();
