@@ -317,8 +317,15 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
   const capEl = document.createElement('div'); capEl.id = 'airport-bus-caption'; capEl.classList.add('airport-bus-caption'); capEl.hidden = true; document.body.appendChild(capEl);
   const mapEl = document.createElement('div'); mapEl.id = 'airport-bus-map'; mapEl.classList.add('airport-bus-map'); mapEl.hidden = true; document.body.appendChild(mapEl);
   let toastT = 0, capT = 0;
-  const toast = (m, sec = 3.5) => { toastEl.textContent = m; toastEl.hidden = false; toastT = sec; };
-  const caption = (m, sec = 7) => { capEl.innerHTML = '<span class="ic">📢</span>' + esc(m); capEl.hidden = false; capT = sec; };
+  // 도착 안내(3층 출국장 도착 토스트·'이번 정류장은 … 3층 출국장입니다')는 층을 옮기거나 실제 시간 8초가 지나면 지운다.
+  let arrivalToast = false, arrivalCap = false, arrivalUntil = 0, lastFloor = null;
+  const toast = (m, sec = 3.5) => { toastEl.textContent = m; toastEl.hidden = false; toastT = sec; arrivalToast = false; };
+  const caption = (m, sec = 7) => { capEl.innerHTML = '<span class="ic">📢</span>' + esc(m); capEl.hidden = false; capT = sec; arrivalCap = false; };
+  const markArrival = () => { arrivalUntil = performance.now() + 8000; };
+  const clearArrivalNotices = () => {
+    if (arrivalToast) { toastEl.hidden = true; toastT = 0; arrivalToast = false; }
+    if (arrivalCap) { capEl.hidden = true; capT = 0; arrivalCap = false; }
+  };
   const style = document.createElement('style');
   style.textContent = '#airport-bus-prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.9);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;pointer-events:none;white-space:nowrap}#airport-bus-prompt b{color:#f4c430}.airport-bus-card .num{background:#111418 !important;color:#f4c430 !important}#airport-bus-card{width:350px;max-width:calc(100vw - 24px)}#airport-bus-toast{width:max-content;max-width:min(720px,90vw);box-sizing:border-box;text-align:center}#airport-bus-down{position:fixed;left:50%;bottom:180px;transform:translateX(-50%);z-index:30;background:rgba(13,27,61,.92);color:#fff;border:2px solid #f4c430;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}#airport-bus-down[hidden]{display:none}@media(max-height:480px){#airport-bus-down{bottom:98px}#airport-bus-card{width:390px}#airport-bus-prompt{bottom:64px;padding:5px 10px;font-size:12px}#airport-bus-card{left:50%;bottom:12px;transform:translateX(-50%);width:320px;gap:6px;padding:5px 8px}#airport-bus-card .num{min-width:42px;padding:4px 6px;font-size:14px}#airport-bus-toast{top:58px;font-size:12px;padding:4px 10px}#airport-bus-caption{top:auto;bottom:64px;font-size:12px;padding:4px 12px;max-width:60vw}#airport-bus-map .box{max-height:calc(100vh - 16px)}}';
   document.head.appendChild(style);
@@ -564,7 +571,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     if (bus) bus.visible = false;
   }
 
-  function announceOnce(r, key, ko, en) { if (r.ann.has(key)) return; r.ann.add(key); const t = L(ko, en); sound.announce?.(t, isEn()); caption(t); }
+  function announceOnce(r, key, ko, en) { if (r.ann.has(key)) return; r.ann.add(key); const t = L(ko, en); sound.announce?.(t, isEn()); caption(t); if (key === 't1b') { arrivalCap = true; markArrival(); } }
 
   function endRide(r) {
     // 하차: 터미널 쪽 인도(나갈 때) · 정자역 3번 출구 쪽 정류소(돌아올 때)
@@ -580,6 +587,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
     toast(r.dir === 'out'
       ? L('✈ 인천공항 T1 3층 출국장에 도착했어요 · 요금 ' + won(AIRPORT_FARE_WON) + ' → 오늘은 무료 (0 bum)', '✈ Arrived at Incheon Airport T1 3F Departures · fare ' + won(AIRPORT_FARE_WON) + ' → free today')
       : L('🔔 정자역 (3번 출구 쪽)에 도착했어요 · 요금 ' + won(AIRPORT_FARE_WON) + ' → 오늘은 무료 (0 bum)', '🔔 Arrived at Jeongja Stn. (Exit 3) · fare ' + won(AIRPORT_FARE_WON) + ' → free today'), 5.5);
+    if (r.dir === 'out') { arrivalToast = true; markArrival(); }
   }
 
   // 속도: 목표까지 부드럽게
@@ -717,8 +725,16 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
       stopBoard.group.visible = Math.hypot(p.x - bs.x, p.z - bs.z) < 500;
       stopAlight.group.visible = Math.hypot(p.x - as.x, p.z - as.z) < 500;
     }
-    if (toastT > 0 && (toastT -= dt) <= 0) toastEl.hidden = true;
-    if (capT > 0 && (capT -= dt) <= 0) capEl.hidden = true;
+    if (toastT > 0 && (toastT -= dt) <= 0) { toastEl.hidden = true; arrivalToast = false; }
+    if (capT > 0 && (capT -= dt) <= 0) { capEl.hidden = true; arrivalCap = false; }
+    {
+      const p = pl().position;
+      const nearAir = Math.hypot(p.x - D3.x, p.z - D3.z) < 400;
+      const floor = nearAir ? (p.y > 4 ? 3 : 1) : null;
+      if (floor != null && lastFloor != null && floor !== lastFloor) clearArrivalNotices();
+      if (floor != null) lastFloor = floor; else lastFloor = null;
+      if ((arrivalToast || arrivalCap) && performance.now() > arrivalUntil) clearArrivalNotices();
+    }
     if (rs) updateRide(dt); else updateIdleBus();
     // 전광판
     ledAcc += dt;
