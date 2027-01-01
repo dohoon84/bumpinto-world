@@ -54,7 +54,7 @@ export function addIncheonRoads(root, solidMat, owned) {
     flat(x0, z0, x0 + 0.16, z1, L3 + 0.006, edge); flat(x1 - 0.16, z0, x1, z1, L3 + 0.006, edge);
   };
   bay(0, 95, 22, 3.4, C('#ffffff'));
-  atlas.add(['버스 하차', 'BUS DROP-OFF'], 12, 2.4, T.x, Y3 + 0.07, T.z + 95, { floor: true, bg: '#2f68b5' });
+  atlas.add(['버스 하차', 'BUS DROP-OFF'], 6, 3, T.x, Y3 + 0.07, T.z + 95, { floor: true, bg: '#2f68b5' });
 
   const stops = [
     { x: -150, type: 'bus' }, { x: -120, type: 'car' }, { x: -90, type: 'taxi' }, { x: -60, type: 'car' },
@@ -202,6 +202,26 @@ export function addIncheonRoads(root, solidMat, owned) {
   for (const x of [-106, -36, 36, 106]) {
     box(x, 2.0, 154.5, 0.18, 4, 0.18, poleMat);
     atlas.add(x < -50 || x > 50 ? ['단기 주차장', 'PARKING'] : ['제1터미널', 'TERMINAL 1'], 4.2, 2.1, T.x + x, 4.1, T.z + 154.6, { bg: '#123c78', back: true });
+  }
+
+  // 중앙 광장: 낮은 잔디 화단과 보행로. 터미널 정면을 가리지 않게 낮게 만든다
+  flat(-3, 153, 3, 210, 0.055, C('#f0ece1'));
+  for (const side of [-1, 1]) {
+    for (const [z0, z1] of [[154.5, 165.5], [176, 187]]) {
+      for (const [a, c] of [[5, 18], [19.5, 34]]) {
+        if (z0 === 176 && a === 19.5) continue;
+        const x0 = side < 0 ? -c : a, x1 = side < 0 ? -a : c;
+        flat(x0, z0, x1, z1, 0.06, C('#f4f1e8'));
+        flat(x0 + 0.35, z0 + 0.35, x1 - 0.35, z1 - 0.35, 0.07, C('#78a765'));
+        flat(x0 + 1.3, z0 + 4.6, x1 - 1.3, z1 - 4.6, 0.075, C('#659958'));
+        for (let x = x0 + 1.6; x < x1 - 1; x += 1.8) {
+          for (const z of [z0 + 1.5, z1 - 1.5]) {
+            const col = (Math.floor(x * 3) % 2) ? '#e7c85d' : '#e9e4d2';
+            flat(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 0.08, C(col));
+          }
+        }
+      }
+    }
   }
 
   const underMat = new THREE.MeshBasicMaterial({ color: '#c5ced6', side: THREE.DoubleSide });

@@ -75,7 +75,7 @@ export function createIncheonInterior({ parent, mobile = false }) {
 
   // 반짝이는 석재 바닥: 타일 + 천장 조명이 비친 긴 반사 무늬
   const floorTex = canvasTex(1024, 1024, (g, w, h) => {
-    g.fillStyle = '#e4e1d8'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#d5d8d7'; g.fillRect(0, 0, w, h);
     const n = 4, sz = w / n;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const gr = g.createLinearGradient(i * sz, j * sz, (i + 1) * sz, (j + 1) * sz);
@@ -101,6 +101,25 @@ export function createIncheonInterior({ parent, mobile = false }) {
   const fb = new GeoBuf({ uv: true, color: false });
   const fw = HALL.x1 - HALL.x0, fd = 73.8 - (secZ - 0.5);
   fb.quad([HALL.x0, Y + 0.012, 73.8], [HALL.x1, Y + 0.012, 73.8], [HALL.x1, Y + 0.012, secZ - 0.5], [HALL.x0, Y + 0.012, secZ - 0.5], [0, 0, fw / 8, fd / 8]);
+  // 저렴한 정적 환경 반사: 천장 조명과 푸른 유리를 그린 큐브맵
+  const envFaces = Array.from({ length: 6 }, (_, i) => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, i === 3 ? '#777d80' : '#eef4f7');
+    gr.addColorStop(0.5, i === 3 ? '#888c8c' : '#a9c9df');
+    gr.addColorStop(1, '#8c9294');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    if (i !== 3) {
+      g.fillStyle = '#ffffff';
+      for (let k = 8; k < 128; k += 24) g.fillRect(k, 12, 8, 70);
+    }
+    return c;
+  });
+  const env = new THREE.CubeTexture(envFaces);
+  env.colorSpace = THREE.SRGBColorSpace; env.needsUpdate = true;
+  floorMat.envMap = env; floorMat.combine = THREE.MixOperation; floorMat.reflectivity = 0.22;
+  owned.push(env);
   const floor = new THREE.Mesh(fb.build(), floorMat); floor.name = 'incheon-interior-floor'; floor.receiveShadow = true; root.add(floor);
   owned.push(floorTex, floorMat);
 
@@ -149,7 +168,7 @@ export function createIncheonInterior({ parent, mobile = false }) {
     const pz = 45.2;
     const ceiling = roofY(ix, pz) - 1.55;
     pillars.push([ix, (Y + ceiling) / 2, pz, 1.15, ceiling - Y, 1.15]);
-    const letter = [letters[i], '체크인 CHECK-IN'];
+    const letter = [letters[i], '체크인'];
     const colors = ['#15529e', '#12658f', '#1b4f91'][i % 3];
     const so = { bg: colors, fg: '#ffffff', accent: '#ffd23f' };
     // 네 면을 표지 상자의 바깥면에 붙여 서로 겹치지 않게 한다
@@ -245,6 +264,24 @@ export function createIncheonInterior({ parent, mobile = false }) {
   const reflections = new THREE.Mesh(refl.build(), reflMat); reflections.name = 'incheon-floor-reflections'; reflections.renderOrder = 1; root.add(reflections);
   owned.push(reflTex, reflMat);
 
+  const blueRefl = new GeoBuf({ uv: true, color: false });
+  for (const ix of islands) {
+    for (const side of [-1, 1]) {
+      const x0 = ix + side * 4.1, x1 = ix + side * 7.2;
+      const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+      blueRefl.quad([lo, Y + 0.04, 45], [hi, Y + 0.04, 45], [hi, Y + 0.04, 19.5], [lo, Y + 0.04, 19.5]);
+    }
+  }
+  const blueTex = canvasTex(64, 128, (g, w, h) => {
+    g.save(); g.translate(w / 2, h / 2); g.scale(w / 2, h / 2);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    gr.addColorStop(0, 'rgba(47,112,181,0.32)'); gr.addColorStop(1, 'rgba(47,112,181,0)');
+    g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore();
+  });
+  const blueMat = new THREE.MeshBasicMaterial({ map: blueTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const blueMesh = new THREE.Mesh(blueRefl.build(), blueMat); blueMesh.name = 'incheon-counter-reflections'; blueMesh.renderOrder = 1; root.add(blueMesh);
+  owned.push(blueTex, blueMat);
+
   // 안내판
   const addSign = (tex, w, h, x, y, z, ry = 0) => {
     const g = new THREE.PlaneGeometry(w, h), m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
@@ -254,8 +291,8 @@ export function createIncheonInterior({ parent, mobile = false }) {
   // FIDS: 체크인 섬 뒤, 보안검색 앞에 높이 걸어 홀 전체와 함께 보이게 한다
   const fids = fidsTexture();
   const frameMat = new THREE.MeshLambertMaterial({ color: '#1b2230' }); owned.push(frameMat);
-  for (const fx of [-11, 11]) {
-    const fy = Y + 11.2, fz = 14;
+  for (const fx of [-13, 13]) {
+    const fy = Y + 13.8, fz = 14;
     addSign(fids, 12, 6, fx, fy, fz, 0);
     const frame = new THREE.Mesh(new THREE.BoxGeometry(12.5, 6.5, 0.4), frameMat);
     frame.position.set(fx, fy, fz - 0.3); root.add(frame); owned.push(frame.geometry);

@@ -49,9 +49,10 @@ export class SignAtlas {
         g.fillStyle = e.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
         const n = e.lines.length;
         e.lines.forEach((line, k) => {
-          const base = n === 1 ? ch * 0.62 : (k === 0 ? ch * 0.42 : ch * 0.28);
+          const base = n === 1 ? ch * 0.62 : (k === 0 ? ch * (line.length === 1 ? 0.60 : 0.42) : ch * (ch > cw * 0.9 ? 0.18 : 0.28));
           fitFont(g, line, Math.round(base), cw - 28);
-          const cy = n === 1 ? y + ch / 2 : y + ch * (k === 0 ? 0.36 : 0.72);
+          const letterSign = e.lines.length === 2 && e.lines[0].length === 1;
+          const cy = n === 1 ? y + ch / 2 : y + ch * (letterSign ? (k === 0 ? 0.40 : 0.80) : (k === 0 ? 0.36 : 0.72));
           g.fillText(line, x + cw / 2, cy);
         });
       }

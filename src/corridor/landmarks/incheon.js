@@ -238,17 +238,16 @@ export async function createIncheonAsync({ scene, terrain, mobile = false }, sli
   });
   const doorMesh = new THREE.Mesh(doors.build(), solidMat); doorMesh.name = 'incheon-doors'; root.add(doorMesh);
   // 정면 간판 한 장: 기본 평면(+z)이 남쪽 바깥을 본다
-  const mainSign = addPlane(facadeSignTexture(), 52, 8.125, T.x, Y3 + 5.65 + 8.125 / 2, wz(ZF + 1.35));
+  const mainSign = addPlane(facadeSignTexture(), 44, 6.875, T.x, Y3 + 5.65 + 6.875 / 2, wz(ZF + 1.35));
   mainSign.material.side = THREE.FrontSide;
   mainSign.renderOrder = 3;
-  // 도로 안내: 3층 하차, 1층 9A
   // 도로 안내: 3층 하차, 1층 9A
   const dropSign = roadSignTexture(['3층 출발', '버스 하차']);
   addPlane(dropSign, 5, 2.5, wx(-76), Y3 + 3.2, wz(104.2));
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6), solidMat); pole.position.set(wx(-76), Y3 + 1.6, wz(104.1)); root.add(pole); owned.push(pole.geometry);
   const bay = roadSignTexture(['9A', '공항버스 승차장'], '#b8860b');
   addPlane(bay, 5, 2.5, wx(INCHEON_BUS_9A.local[0]), Y1 + 3.0, wz(101));
-  const pole2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.0, 6), solidMat); pole2.position.set(wx(INCHEON_BUS_9A.local[0]), Y1 + 1.5, wz(101.2)); root.add(pole2); owned.push(pole2.geometry);
+  const pole2 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.0, 6), solidMat); pole2.position.set(wx(INCHEON_BUS_9A.local[0]), Y1 + 1.5, wz(100.8)); root.add(pole2); owned.push(pole2.geometry);
 
   // ---------- 충돌 ----------
   const blockers = [];
