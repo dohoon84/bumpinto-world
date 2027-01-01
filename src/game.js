@@ -2716,19 +2716,30 @@ leaveBtn.onclick = () => {
 };
 // [incheon-dep] 인천공항 출국 흐름 (?incheondep=0 이면 끔)
 // [bro] 인천 출발편은 스타베이스가 아니라 BRO 구역에 내린다
+if (region.id !== 'starbase') { try { localStorage.removeItem('bw.incheon.broInside'); } catch { /* noop */ } } // [bro]
 if (region.id === 'starbase' && broEnabled()) {
   let wantBro = false;
   try { wantBro = sessionStorage.getItem('bw.incheon.bro') === '1'; } catch { /* noop */ }
-  if (wantBro) {
+  // BRO 안에 있는 동안 새로고침해도 빈 좌표가 아니라 BRO 게이트로 돌아오게 표시를 남긴다
+  let resumeBro = false;
+  try { resumeBro = localStorage.getItem('bw.incheon.broInside') === '1'; } catch { /* noop */ }
+  if (wantBro || resumeBro) {
     try { sessionStorage.removeItem('bw.incheon.bro'); } catch { /* noop */ }
+    try { localStorage.setItem('bw.incheon.broInside', '1'); } catch { /* noop */ }
     broZone = createBroZone({ scene });
     const baseBlocked = world.isBlocked.bind(world);
-    world.isBlocked = (x, z, r) => baseBlocked(x, z, r) || broZone.blocks(x, z, r || 0.35);
+    world.isBlocked = (x, z, r) => baseBlocked(x, z, r) || (broZone ? broZone.blocks(x, z, r || 0.35) : false);
     broFlow = createBroFlow({
       mobile: mobileMode,
       player: () => player,
       zone: broZone,
       starbaseArrival: { x: 0, z: 0, y: 0 },
+      onLeave: () => {
+        try { localStorage.removeItem('bw.incheon.broInside'); } catch { /* noop */ }
+        broZone?.dispose();
+        broZone = null;
+        document.getElementById('rs-btns')?.style.removeProperty('display');
+      },
     });
     broFlow.placeArrival();
   }
@@ -3266,6 +3277,10 @@ function frameBody() {
     incheonDep.update(dt); // [incheon-dep]
   }
   broFlow?.update(dt, joined); // [bro]
+  if (broZone) { // [bro] 미니맵과 겹치는 스타베이스 쇼 버튼은 BRO에 있는 동안 숨긴다
+    const rs = document.getElementById('rs-btns');
+    if (rs && rs.style.display !== 'none') rs.style.display = 'none';
+  }
 
   // 카메라
   const P = player.position;
@@ -3338,6 +3353,7 @@ function frameBody() {
     const camFloor = terrain ? 1.2 + (Number.isFinite(camH) ? camH : 0) : 0.45;
     camera.position.set(camX, Math.max(camFloor, eye + dist * sp), camZ);
     corridor?.incheon?.clampCabinCamera?.(camera.position, P); // [incheon-cabin] 기내 안에서는 카메라를 객실 안에 둔다
+    broZone?.clampCamera?.(camera.position, P); // [bro] 지붕이 있는 BRO 실내에서는 카메라를 천장 아래·벽 안에 둔다
     underpass?.clampCamera(camera.position, P); // [depot-underpass] 덮인 터널 안이면 카메라를 터널 부피 안에 가둠
     camera.lookAt(P.x - bx * aim * cp, eye - aim * sp, P.z - bz * aim * cp); // [terrain] 시선 기준 높이는 P.y + 1.6
     if (corridor?.incheon?.seatCamera?.(camera, player)) nameTag.hidden = true; // [incheon-cabin] 앉은 동안 창밖 시점, 이름표 숨김

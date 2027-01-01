@@ -107,6 +107,7 @@ export function createBroFlow(ctx) {
         holdArrival = false;
         this.placeArrival();
       }
+      ctx.zone.update?.(dt);
       if (toastUntil && performance.now() > toastUntil) { toastEl.hidden = true; toastUntil = 0; }
       const p = ctx.player().position;
       const inside = ctx.zone.contains(p.x, p.z);
@@ -136,6 +137,7 @@ export function createBroFlow(ctx) {
           p.x = dest.x; p.z = dest.z; p.y = dest.y ?? 0;
           stage = 'done';
           busy = false;
+          ctx.onLeave?.(); // [bro] 스타베이스로 넘어가면 BRO 구역을 치운다
           seq = null;
           el.hidden = true;
           toast('스타베이스에 도착했습니다', 2800);
