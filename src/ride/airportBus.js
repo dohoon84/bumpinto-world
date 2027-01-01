@@ -619,7 +619,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
         else want = 0;
       }
     }
-    r.v += clamp(want - r.v, -8 * dt, 4 * dt);
+    r.v += clamp(want - r.v, (want === 0 ? -16 : -8) * dt, 4 * dt);
     if (want === 0 && r.v < 0.4) r.v = 0;
     const step = Math.max(0, r.v) * dt;
     r.s = Math.min(targetS, r.s + step);
@@ -825,7 +825,7 @@ export function mountAirportBus({ scene, corridor, terrain, getPlayer, cam, ride
         prepare?.();
         const m = ensureBus();
         yaw0 = null; camState.init = false;
-        rs = { dir: 'ret', stage: 'arrive', s: Math.max(0, s), v: V_CITY, t: 0, fare: null, bell: false, wt: 0, T: 0, ann: new Set(), dwellT: 0, km: 0, holdMerge: false };
+        rs = { dir: 'ret', stage: 'arrive', s: Math.max(0, s), v: 0, t: 0, fare: null, bell: false, wt: 0, T: 0, ann: new Set(), dwellT: 0, km: 0, holdMerge: false };
         placeBus(retPath, rs.s, 1, 0);
         m.rotation.y = Math.atan2(retPath.at(rs.s).dx, retPath.at(rs.s).dz);
         seatPlayer();
