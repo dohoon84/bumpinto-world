@@ -33,7 +33,7 @@ function marker() {
 
 export function createBroFsd({ scene, road, player, cam, mobile }) {
   const car = createSedan();
-  const lx = -1.6, lz = -54;
+  const lx = 12.69, lz = -38.77; // 연결 도로 우측 차선
   car.position.set(O.x + lx, 0.02, O.z + lz);
   car.rotation.y = 0.5;
   scene.add(car);
@@ -86,7 +86,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     hud.querySelector('div').textContent = on ? '직접 운전 (Manual)' : 'FSD 자율주행 (Self-Driving)';
   }
   modeBtn.onclick = (e) => { e.stopPropagation(); if (active) setManual(!manual); };
-  const state = { x: car.position.x, z: car.position.z, h: 0.5 };
+  const state = { x: car.position.x, z: car.position.z, h: 0.4928 };
 
   function near() {
     return Math.hypot(player.position.x - state.x, player.position.z - state.z) < 4.6;

@@ -41,8 +41,8 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
     vehicles.push({ mesh, kind, marker, x: mesh.position.x, z: mesh.position.z, h: yaw, v: 0, steer: 0 });
   };
   // 출구 앞 도로 시작점 근처, 주차장 남쪽 가장자리
-  addVehicle(createSportsCar('#c81e2a'), 'car', 6.2, -54, 0.5);
-  addVehicle(createMotorcycle(), 'bike', 10.2, -54, 0.5);
+  addVehicle(createSportsCar('#c81e2a'), 'car', 5.13, -52.86, 0.4928); // 연결 도로 우측 차선
+  addVehicle(createMotorcycle(), 'bike', 8.91, -45.81, 0.4928); // 연결 도로 우측 차선
 
   // 출구(로컬 z 약 -33)에서 차량까지 이어지는 바닥 화살표
   const floorMat = new THREE.MeshBasicMaterial({ color: '#ffd23f' });
