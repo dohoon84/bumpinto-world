@@ -173,7 +173,7 @@ export function createBroRoad({ scene }) {
       const m = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }); owned.push(m);
       const face = new THREE.Mesh(signGeo, m);
       face.position.set(x, 3.1, z);
-      face.rotation.y = p.yaw + Math.PI;
+      face.rotation.y = p.yaw;
       root.add(post, face);
       signs.push(face);
       return;
@@ -181,7 +181,7 @@ export function createBroRoad({ scene }) {
     const m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); owned.push(m);
     const face = new THREE.Mesh(signGeo, m);
     face.position.set(x, 3.1, z);
-    face.rotation.y = p.yaw + Math.PI;
+    face.rotation.y = p.yaw;
     root.add(post, face);
     signs.push(face);
   });
