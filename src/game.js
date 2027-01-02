@@ -3314,6 +3314,7 @@ function frameBody() {
   broRecover?.(); // [bro]
   broFlow?.update(dt, joined); // [bro]
   broRoad?.update(player.position.x, player.position.z); // [bro-road]
+  { const rb = document.getElementById('rs-btns'); if (rb && region.id === 'starbase') { const near = Math.hypot(player.position.x - 2730, player.position.z + 280) < 1400 || Math.hypot(player.position.x, player.position.z) < 1600; rb.style.display = near ? 'flex' : 'none'; } } // [bro-road] 도로 위에서는 로드스터 쇼 패널이 미니맵을 가리지 않게
 
   // 카메라
   const P = player.position;

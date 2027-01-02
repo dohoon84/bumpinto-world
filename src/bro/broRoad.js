@@ -108,7 +108,12 @@ export function createBroRoad({ scene }) {
     const ground = ribbon(samples, 46, -0.04, ci % 3 === 1 ? '#b7b48a' : '#c3be93', owned);
     const shoulder = ribbon(samples, ROAD_W / 2 + 1.3, 0.01, '#b9a77a', owned);
     const road = ribbon(samples, ROAD_W / 2, 0.03, '#4d5258', owned);
-    const line = dashes(samples, 0.045, owned);
+    // 중앙 이중 황색선
+    const line = new THREE.Group();
+    for (const off of [-0.11, 0.11]) {
+      const shifted = samples.map((p) => ({ ...p, x: p.x + (-p.tz) * off, z: p.z + p.tx * off }));
+      line.add(ribbon(shifted, 0.055, 0.048, '#f2c230', owned));
+    }
     // 가장자리 흰 선
     const edges = [];
     for (const side of [-1, 1]) {
@@ -116,6 +121,8 @@ export function createBroRoad({ scene }) {
       edges.push(ribbon(shifted, 0.07, 0.046, '#f4f1e6', owned));
     }
     g.add(ground, shoulder, road, line, ...edges);
+    const east = samples.map((p) => ({ ...p, x: p.x + 150 }));
+    g.add(ribbon(east, 90, -0.02, '#3d7f9c', owned));
     const detail = new THREE.Group();
     const poles = [], shrubs = [];
     let seed = 31 + ci * 17;
@@ -147,7 +154,7 @@ export function createBroRoad({ scene }) {
   }
 
   // 도로 표지: SH-4, Starbase 남은 거리
-  const signGeo = new THREE.PlaneGeometry(3.2, 1.6);
+  const signGeo = new THREE.PlaneGeometry(4.2, 2.0);
   const postGeo = new THREE.CylinderGeometry(0.07, 0.07, 3.2, 6);
   const postMat = new THREE.MeshLambertMaterial({ color: '#8a8f96' });
   owned.push(signGeo, postGeo, postMat);
@@ -155,7 +162,7 @@ export function createBroRoad({ scene }) {
   const marks = [Math.min(total - 100, 2400), total * 0.45, total * 0.75, total - 900];
   marks.forEach((s, i) => {
     const p = sampleRoute(pts, cum, s);
-    const side = 1;
+    const side = -1;
     const x = p.x + (-p.tz) * side * 7.2, z = p.z + p.tx * side * 7.2;
     const post = new THREE.Mesh(postGeo, postMat);
     post.position.set(x, 1.6, z);
@@ -173,7 +180,7 @@ export function createBroRoad({ scene }) {
       const m = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }); owned.push(m);
       const face = new THREE.Mesh(signGeo, m);
       face.position.set(x, 3.1, z);
-      face.rotation.y = p.yaw;
+      face.rotation.y = p.yaw + Math.PI;
       root.add(post, face);
       signs.push(face);
       return;
@@ -181,10 +188,111 @@ export function createBroRoad({ scene }) {
     const m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); owned.push(m);
     const face = new THREE.Mesh(signGeo, m);
     face.position.set(x, 3.1, z);
-    face.rotation.y = p.yaw;
+    face.rotation.y = p.yaw + Math.PI;
     root.add(post, face);
     signs.push(face);
   });
+
+
+  // 도로 장식: 반사 기둥, 주기적 표지, 맞은편 차량, 습지 웅덩이. 청크에 넣어 LOD를 따른다.
+  const reflGeo = new THREE.BoxGeometry(0.08, 1.0, 0.08);
+  const reflMat = new THREE.MeshLambertMaterial({ color: '#f4f4f0' });
+  const reflTopGeo = new THREE.BoxGeometry(0.1, 0.12, 0.1);
+  const reflTopMat = new THREE.MeshBasicMaterial({ color: '#ffefb0' });
+  const poolGeo = new THREE.CircleGeometry(1, 14);
+  const poolMat = new THREE.MeshLambertMaterial({ color: '#3f7f8c' });
+  const carBodyGeo = new THREE.BoxGeometry(1.8, 0.7, 4.2);
+  const carCabGeo = new THREE.BoxGeometry(1.6, 0.55, 2.0);
+  owned.push(reflGeo, reflMat, reflTopGeo, reflTopMat, poolGeo, poolMat, carBodyGeo, carCabGeo);
+  const carMats = ['#d9dde2', '#2d4f7c', '#8a2f2f', '#3d3f44', '#c9c2b2'].map((c) => new THREE.MeshLambertMaterial({ color: c }));
+  owned.push(...carMats);
+  const shieldTex = (() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#111'; g.beginPath();
+    g.moveTo(28, 36); g.lineTo(228, 36); g.lineTo(236, 120); g.lineTo(128, 236); g.lineTo(20, 120); g.closePath(); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.fillText('TEXAS', 128, 92);
+    g.font = 'bold 92px sans-serif'; g.fillText('4', 128, 180);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  owned.push(shieldTex);
+  const shieldGeo = new THREE.PlaneGeometry(1.1, 1.1);
+  const shieldMat = new THREE.MeshBasicMaterial({ map: shieldTex });
+  owned.push(shieldGeo, shieldMat);
+  const mtx2 = new THREE.Matrix4();
+  for (const c of chunks) {
+    const refl = [];
+    for (let s = c.s0 + 20; s < c.s1; s += 40) {
+      const p = sampleRoute(pts, cum, s);
+      for (const side of [-1, 1]) refl.push([p.x + (-p.tz) * side * 5.2, p.z + p.tx * side * 5.2]);
+    }
+    const rm = new THREE.InstancedMesh(reflGeo, reflMat, Math.max(1, refl.length));
+    const rt = new THREE.InstancedMesh(reflTopGeo, reflTopMat, Math.max(1, refl.length));
+    refl.forEach((q, i) => { mtx2.makeTranslation(q[0], 0.5, q[1]); rm.setMatrixAt(i, mtx2); mtx2.makeTranslation(q[0], 1.02, q[1]); rt.setMatrixAt(i, mtx2); });
+    rm.count = refl.length; rt.count = refl.length;
+    const pools = [];
+    let seed = 91 + Math.round(c.s0);
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let s = c.s0; s < c.s1; s += 90) {
+      const p = sampleRoute(pts, cum, s);
+      for (const side of [-1, 1]) {
+        if (rnd() < 0.45) continue;
+        const off = 22 + rnd() * 20;
+        pools.push([p.x + (-p.tz) * side * off, p.z + p.tx * side * off, 8 + rnd() * 12, 5 + rnd() * 7]);
+      }
+    }
+    const pm = new THREE.InstancedMesh(poolGeo, poolMat, Math.max(1, pools.length));
+    pools.forEach((q, i) => {
+      mtx2.compose(new THREE.Vector3(q[0], 0.0, q[1]), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3(q[2], q[3], 1));
+      pm.setMatrixAt(i, mtx2);
+    });
+    pm.count = pools.length;
+    c.detail.add(rm, rt, pm);
+    // 맞은편 차량: 약 900m마다 반대 차선
+    if (Math.round(c.s0 / CHUNK) % 1 === 0) {
+      const s = c.s0 + 320;
+      if (s < total - 400 && s > 600) {
+        const p = sampleRoute(pts, cum, s);
+        const x = p.x - (-p.tz) * 1.7, z = p.z - p.tx * 1.7;
+        const m = carMats[Math.round(c.s0 / CHUNK) % carMats.length];
+        const body = new THREE.Mesh(carBodyGeo, m);
+        body.position.set(x, 0.55, z); body.rotation.y = p.yaw;
+        const cab = new THREE.Mesh(carCabGeo, m);
+        cab.position.set(x, 1.1, z); cab.rotation.y = p.yaw;
+        c.detail.add(body, cab);
+      }
+    }
+    // SH-4 표지와 거리 표지
+    for (const [frac, kind] of [[0.25, 'shield'], [0.7, 'dist']]) {
+      const s = c.s0 + (c.s1 - c.s0) * frac;
+      if (s < 500 || s > total - 300) continue;
+      const p = sampleRoute(pts, cum, s);
+      const x = p.x - (-p.tz) * 6.4, z = p.z - p.tx * 6.4;
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(x, 1.6, z);
+      if (kind === 'shield') {
+        const face = new THREE.Mesh(shieldGeo, shieldMat);
+        face.position.set(x, 2.6, z);
+        face.rotation.y = p.yaw + Math.PI;
+        c.g.add(post, face);
+      } else {
+        const mi = Math.max(1, Math.round((total - s) / 1609));
+        const tex = labelTex('STARBASE', mi + ' MI');
+        owned.push(tex);
+        const face = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({ map: tex }));
+        face.position.set(x, 3.1, z);
+        face.rotation.y = p.yaw + Math.PI;
+        c.g.add(post, face);
+      }
+    }
+  }
+
+  // 동쪽 바다 수평선
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(9000, 42000), new THREE.MeshLambertMaterial({ color: '#3d7f9c' }));
+  ocean.rotation.x = -Math.PI / 2;
+  ocean.position.set(8600, -0.15, 4000);
+  root.add(ocean);
 
   return {
     root, pts, cum, total: total || BRO_ROUTE_LENGTH, chunks,
