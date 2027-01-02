@@ -190,22 +190,50 @@ export function createIncheonCabin({ parent, gate, seat }) {
     labels.name = 'incheon-cabin-seat-numbers';
     root.add(labels);
   }
-  // 번호판 UV를 줄마다 다르게 하려면 개별 메시가 필요해서, 줄 번호는 머리 위 짐칸 아래 작은 표로 따로 둔다
-  const rowSigns = [];
-  for (let row = 1; row <= CABIN.rows; row++) {
-    const tex = canvasTexture(128, 64, (c, w, h) => {
-      c.fillStyle = '#17386c'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#fff'; c.font = 'bold 40px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(String(row), w / 2, h / 2 + 1);
-    });
-    const mat = new THREE.MeshBasicMaterial({ map: tex });
-    const geo = new THREE.PlaneGeometry(0.32, 0.16);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(ax + (row % 2 ? -0.42 : 0.42), Y + 1.02, rowZ(row) - 0.29);
-    mesh.rotation.y = Math.PI;
-    root.add(mesh);
-    owned.push(tex, mat, geo);
-    rowSigns.push(mesh);
+  // 줄 번호판: 한 장의 아틀라스에 줄 번호를 모으고 인스턴스마다 UV 를 달리한다 (머리 위 짐칸 아래)
+  const rowAtlas = canvasTexture(1024, 256, (c, w, h) => {
+    const cols = 8, cw = w / cols, ch = h / 4;
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 44px sans-serif';
+    for (let row = 1; row <= CABIN.rows; row++) {
+      const x = ((row - 1) % cols) * cw, y = Math.floor((row - 1) / cols) * ch;
+      c.fillStyle = '#17386c'; c.fillRect(x + 2, y + 2, cw - 4, ch - 4);
+      c.fillStyle = '#fff'; c.fillText(String(row), x + cw / 2, y + ch / 2 + 1);
+    }
+  });
+  owned.push(rowAtlas);
+  const rowMat = new THREE.MeshBasicMaterial({ map: rowAtlas });
+  owned.push(rowMat);
+  const rowGeo = new THREE.PlaneGeometry(0.3, 0.15);
+  {
+    const base = Array.from(rowGeo.attributes.uv.array);
+    const all = new Float32Array(base.length * CABIN.rows * 2);
+    let k = 0;
+    for (let row = 1; row <= CABIN.rows; row++) for (let side = 0; side < 2; side++) {
+      const col = (row - 1) % 8, rr = Math.floor((row - 1) / 8);
+      for (let v = 0; v < base.length; v += 2) {
+        all[k++] = (col + base[v]) / 8;
+        all[k++] = 1 - (rr + 1 - base[v + 1]) / 4;
+      }
+    }
+    rowGeo.setAttribute('aUv', new THREE.InstancedBufferAttribute(all, 2));
+    rowMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'attribute vec2 aUv;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv = aUv;\n#endif');
+    };
+    rowMat.customProgramCacheKey = () => 'cabin-row-atlas';
+  }
+  owned.push(rowGeo);
+  const rowMesh = new THREE.InstancedMesh(rowGeo, rowMat, CABIN.rows * 2);
+  {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    let i = 0;
+    for (let row = 1; row <= CABIN.rows; row++) for (const off of [-0.42, 0.42]) {
+      m.compose(new THREE.Vector3(ax + off, Y + 1.5, rowZ(row) - 0.3), q, new THREE.Vector3(1, 1, 1));
+      rowMesh.setMatrixAt(i++, m);
+    }
+    rowMesh.instanceMatrix.needsUpdate = true;
+    rowMesh.name = 'incheon-cabin-row-plates';
+    root.add(rowMesh);
   }
   labels.visible = false; // 같은 번호가 반복되는 공용 판은 쓰지 않는다
 
@@ -245,9 +273,9 @@ export function createIncheonCabin({ parent, gate, seat }) {
   for (const side of [-1, 1]) glow(ax + side * 0.92, Y + 1.56, midZ, 0.06, 0.03, len - 1.4, '#fff4d6');
 
   const frameShape = new THREE.Shape();
-  frameShape.absellipse(0, 0, 0.27, 0.32, 0, Math.PI * 2, false, 0);
+  frameShape.absellipse(0, 0, 0.236, 0.286, 0, Math.PI * 2, false, 0);
   const hole = new THREE.Path();
-  hole.absellipse(0, 0, 0.215, 0.265, 0, Math.PI * 2, false, 0);
+  hole.absellipse(0, 0, 0.212, 0.262, 0, Math.PI * 2, false, 0);
   frameShape.holes.push(hole);
   const frameGeo = new THREE.ExtrudeGeometry(frameShape, { depth: 0.025, bevelEnabled: false, curveSegments: 14 });
   const frameMat = new THREE.MeshBasicMaterial({ color: '#fffaf0' });
@@ -286,10 +314,10 @@ export function createIncheonCabin({ parent, gate, seat }) {
     c.fillStyle = '#ffffff'; c.font = 'bold 58px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText('EXIT', w / 2, h / 2 + 2);
   });
-  const exitMat = new THREE.MeshBasicMaterial({ map: exitTex });
+  const exitMat = new THREE.MeshBasicMaterial({ map: exitTex, side: THREE.DoubleSide });
   const exitGeo = new THREE.PlaneGeometry(0.62, 0.23);
   owned.push(exitTex, exitMat, exitGeo);
-  for (const [z, ry] of [[CABIN.doorZ - 1.3, Math.PI], [CABIN.rearZ + 0.1, 0]]) {
+  for (const [z, ry] of [[CABIN.doorZ - 1.3, 0], [CABIN.rearZ + 0.1, Math.PI]]) {
     const s = new THREE.Mesh(exitGeo, exitMat);
     s.position.set(ax, Y + 1.95, z);
     s.rotation.y = ry;
@@ -308,6 +336,167 @@ export function createIncheonCabin({ parent, gate, seat }) {
   belt.visible = false;
   root.add(belt);
   owned.push(beltTex, beltMat, belt.geometry);
+
+  // ---- 기내 디테일 (반복 요소는 모두 인스턴스) ----
+  const detailRoot = new THREE.Group();
+  detailRoot.name = 'incheon-cabin-details';
+  root.add(detailRoot);
+  const dmat = (col, bright = false) => { const m = bright ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshLambertMaterial({ color: col }); owned.push(m); return m; };
+  const batch = (geo, mat, list, name) => {
+    owned.push(geo);
+    const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    list.forEach((it, i) => {
+      e.set(it.rx || 0, it.ry || 0, it.rz || 0, 'YXZ'); q.setFromEuler(e);
+      m.compose(new THREE.Vector3(it.x, it.y, it.z), q, new THREE.Vector3(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1));
+      im.setMatrixAt(i, m);
+    });
+    im.count = list.length;
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    im.name = name;
+    detailRoot.add(im);
+    return im;
+  };
+  const boxGeo = () => new THREE.BoxGeometry(1, 1, 1);
+  const seatOffs = letters.map(([, off]) => off);
+  const armX = [];
+  for (const side of [-1, 1]) armX.push(side * 1.68, side * 1.03, side * 0.38);
+
+  // 팔걸이
+  const arms = [];
+  for (let row = 1; row <= CABIN.rows; row++) for (const x of armX) arms.push({ x: ax + x, y: Y + 0.56, z: rowZ(row) - 0.02, sx: 0.06, sy: 0.07, sz: 0.42 });
+  batch(boxGeo(), dmat('#1b2c4a'), arms, 'cabin-armrests');
+
+  // 등받이 뒤: 좌석 등판, IFE 화면, 시트 포켓, 안전벨트
+  const shells = [], screens = [], pockets = [], belts = [], buckles = [];
+  for (let row = 1; row <= CABIN.rows; row++) {
+    const z = rowZ(row);
+    for (const off of seatOffs) {
+      const x = ax + off;
+      shells.push({ x, y: Y + 0.72, z: z - 0.165, sx: 0.5, sy: 0.6, sz: 0.012 });
+      screens.push({ x, y: Y + 0.84, z: z - 0.156, sx: 0.3, sy: 0.18, sz: 0.008 });
+      pockets.push({ x, y: Y + 0.56, z: z - 0.15, sx: 0.4, sy: 0.17, sz: 0.014 });
+      for (const dx of [-0.1, 0.1]) belts.push({ x: x + dx, y: Y + 0.465, z: z + 0.02, sx: 0.2, sy: 0.012, sz: 0.05, rz: dx < 0 ? -0.08 : 0.08 });
+      buckles.push({ x, y: Y + 0.47, z: z + 0.02, sx: 0.05, sy: 0.02, sz: 0.055 });
+    }
+  }
+  batch(boxGeo(), dmat('#2a4f8c'), shells, 'cabin-seatback-shells');
+  const screenTex = canvasTexture(128, 80, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0b2a55'); g.addColorStop(1, '#1d5a9a');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#9fd3ff'; c.fillRect(10, 12, 50, 6); c.fillRect(10, 26, 80, 4);
+    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(98, 52, 12, 0, Math.PI * 2); c.fill();
+  });
+  owned.push(screenTex);
+  const screenMat = new THREE.MeshBasicMaterial({ map: screenTex }); owned.push(screenMat);
+  batch(boxGeo(), screenMat, screens, 'cabin-ife-screens');
+  batch(boxGeo(), dmat('#1d3d70'), pockets, 'cabin-seat-pockets');
+  batch(boxGeo(), dmat('#2b2f36'), belts, 'cabin-seatbelts');
+  batch(boxGeo(), dmat('#b8bcc4'), buckles, 'cabin-belt-buckles');
+
+  // 머리 위 짐칸 손잡이, 독서등·승무원 호출 패널
+  const handles = [], psu = [], readLights = [], callBtns = [];
+  for (const side of [-1, 1]) {
+    for (let z = CABIN.frontZ - 0.9; z > CABIN.rearZ + 0.8; z -= 0.72) handles.push({ x: ax + side * 0.965, y: Y + 1.6, z, sx: 0.025, sy: 0.035, sz: 0.2 });
+    for (let row = 1; row <= CABIN.rows; row++) {
+      const z = rowZ(row) + 0.1;
+      psu.push({ x: ax + side * 1.0, y: Y + 1.555, z, sx: 0.1, sy: 0.02, sz: 0.5 });
+      for (const dz of [-0.15, 0, 0.15]) readLights.push({ x: ax + side * 1.0, y: Y + 1.542, z: z + dz, rx: Math.PI / 2 });
+      callBtns.push({ x: ax + side * 1.0, y: Y + 1.542, z: z + 0.22 });
+    }
+  }
+  batch(boxGeo(), dmat('#c9ced6'), handles, 'cabin-bin-handles');
+  batch(boxGeo(), dmat('#e6e0d2'), psu, 'cabin-psu-panels');
+  batch(new THREE.CylinderGeometry(0.028, 0.028, 0.008, 10), dmat('#fff6d0', true), readLights, 'cabin-reading-lights');
+  batch(new THREE.CylinderGeometry(0.016, 0.016, 0.008, 8), dmat('#f2c230', true), callBtns, 'cabin-call-buttons');
+
+  // 바닥 비상 유도등 띠 (통로 양쪽)
+  const strips = [];
+  for (const side of [-1, 1]) for (let z = CABIN.frontZ - 0.5; z > CABIN.rearZ + 0.4; z -= 0.5) strips.push({ x: ax + side * 0.33, y: Y + 0.026, z, sx: 0.035, sy: 0.006, sz: 0.3 });
+  batch(boxGeo(), dmat('#b9ffcf', true), strips, 'cabin-floor-emergency-strips');
+
+  // 창 차양: 일부는 내려져 있음
+  const shades = [], shadeLips = [];
+  perSide.forEach((z, i) => {
+    for (const side of [-1, 1]) {
+      const down = (i + (side > 0 ? 1 : 0)) % 4 === 1;
+      const hgt = down ? 0.15 : 0.06;
+      const top = Y + 1.12 + 0.25;
+      shades.push({ x: ax + side * (CABIN.halfW - 0.058), y: top - hgt / 2, z, sx: 0.012, sy: hgt, sz: 0.36 });
+      shadeLips.push({ x: ax + side * (CABIN.halfW - 0.052), y: top - hgt, z, sx: 0.02, sy: 0.018, sz: 0.38 });
+    }
+  });
+  batch(boxGeo(), dmat('#d9d2c2'), shades, 'cabin-window-shades');
+  batch(boxGeo(), dmat('#b9b1a0'), shadeLips, 'cabin-window-shade-lips');
+
+  // 천장 조명: 가운데 밝은 띠를 넓히고 양옆 짐칸 위 간접 조명 띠
+  glow(ax, Y + 2.1, midZ, 0.62, 0.035, len - 0.6, '#ffffff');
+  for (const side of [-1, 1]) glow(ax + side * 1.5, Y + 2.0, midZ, 0.12, 0.03, len - 1.2, '#fff1cf');
+
+  // 비상구 표시: 입구에서 잘 보이도록 통로 위 천장에 매단 양면 표시
+  for (const z of [CABIN.doorZ - 2.6, CABIN.doorZ - 9.5, CABIN.rearZ + 3.2]) {
+    addBox(ax, Y + 2.0, z, 0.03, 0.16, 0.03, '#cfd3d8');
+    for (const ry of [0]) {
+      const sg = new THREE.Mesh(exitGeo, exitMat);
+      sg.position.set(ax, Y + 1.8, z);
+      sg.rotation.y = ry;
+      sg.scale.set(1.15, 1.15, 1);
+      detailRoot.add(sg);
+    }
+  }
+
+  // 짐칸 안쪽 면에 붙인 비상구 표시 (입구에서 통로 양옆으로 보임)
+  const binExitGeo = new THREE.PlaneGeometry(0.5, 0.19); owned.push(binExitGeo);
+  { const uv = binExitGeo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); uv.needsUpdate = true; }
+  for (const z of [CABIN.doorZ - 3.4, CABIN.doorZ - 8.0, CABIN.rearZ + 4.0]) for (const side of [-1, 1]) {
+    const sg = new THREE.Mesh(binExitGeo, exitMat);
+    sg.position.set(ax + side * 0.935, Y + 1.78, z);
+    sg.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+    sg.visible = false; // 옆면 표시는 거울상으로 보여 숨김
+    detailRoot.add(sg);
+  }
+  // 천장 조명 띠 양옆에 어두운 홈을 둬서 조명 띠가 드러나게
+  for (const side of [-1, 1]) glow(ax + side * 0.36, Y + 2.105, midZ, 0.06, 0.02, len - 0.6, '#cfc6b4');
+
+  // 뒤쪽: 커튼 칸막이, 갤리, 화장실 문
+  const rearFace = CABIN.rearZ + 0.07;
+  const curtainTex = canvasTexture(128, 256, (c, w, h) => {
+    c.fillStyle = '#27406e'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#1d3258'; for (let x = 0; x < w; x += 16) c.fillRect(x, 0, 6, h);
+    c.fillStyle = '#c9a24a'; c.fillRect(0, 0, w, 8);
+  });
+  owned.push(curtainTex);
+  const curtainMat = new THREE.MeshLambertMaterial({ map: curtainTex, side: THREE.DoubleSide }); owned.push(curtainMat);
+  for (const side of [-1, 1]) {
+    const cg = new THREE.PlaneGeometry(1.25, 2.0);
+    const cm = new THREE.Mesh(cg, curtainMat);
+    cm.position.set(ax + side * 1.36, Y + 1.02, CABIN.rearZ + 1.25);
+    detailRoot.add(cm); owned.push(cg);
+    addBox(ax + side * 1.36, Y + 2.04, CABIN.rearZ + 1.25, 1.3, 0.04, 0.04, '#9aa0a8');
+  }
+  // 갤리 (왼쪽 뒤)
+  addBox(ax - 1.25, Y + 1.0, rearFace + 0.3, 1.45, 2.0, 0.6, '#e9e4d8', true);
+  for (const x of [-1.72, -1.25, -0.78]) addBox(ax + x, Y + 0.55, rearFace + 0.61, 0.4, 0.85, 0.02, '#bfc5cc');
+  for (const y of [1.2, 1.55]) addBox(ax - 1.25, Y + y, rearFace + 0.61, 1.3, 0.28, 0.02, '#cfd4da');
+  addBox(ax - 1.25, Y + 1.86, rearFace + 0.61, 1.3, 0.06, 0.03, '#8d949c');
+  addBox(ax - 0.95, Y + 1.56, rearFace + 0.63, 0.18, 0.18, 0.02, '#2b2f36');
+  // 화장실 문 (오른쪽 뒤)
+  addBox(ax + 1.25, Y + 1.0, rearFace + 0.02, 1.45, 2.0, 0.04, '#e3ddd0', true);
+  addBox(ax + 1.2, Y + 1.0, rearFace + 0.05, 0.86, 1.92, 0.03, '#f4f0e6', true);
+  addBox(ax + 0.86, Y + 1.0, rearFace + 0.08, 0.04, 0.2, 0.03, '#8d949c');
+  const lavTex = canvasTexture(128, 128, (c, w, h) => {
+    c.fillStyle = '#1d4e89'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(w / 2, 34, 12, 0, Math.PI * 2); c.fill();
+    c.fillRect(w / 2 - 14, 50, 28, 44);
+  });
+  owned.push(lavTex);
+  const lavMat = new THREE.MeshBasicMaterial({ map: lavTex }); owned.push(lavMat);
+  const lavGeo = new THREE.PlaneGeometry(0.2, 0.2); owned.push(lavGeo);
+  const lav = new THREE.Mesh(lavGeo, lavMat);
+  lav.position.set(ax + 1.2, Y + 1.55, rearFace + 0.07);
+  detailRoot.add(lav);
+  addBox(ax, Y + 1.0, rearFace + 0.01, 1.0, 2.0, 0.03, '#efe9dc', true);
 
   let scroll = 0;
   let phase = 'ground';

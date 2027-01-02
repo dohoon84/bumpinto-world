@@ -32,6 +32,7 @@ const CSS = `
 #incheon-dep .id-flight .meta { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:13px; font-weight:800; color:#d5e3fa; }
 #incheon-dep .id-flight .belt { margin-top:4px; color:#ffd23f; font-size:13px; font-weight:900; }
 #incheon-dep .id-flight button { margin-top:8px; padding:8px 16px; border-radius:12px; background:#ffd23f; color:#13264a; font-size:14px; font-weight:900; }
+#incheon-dep:not(.id-mobile) .id-flight { top:auto; bottom:150px; left:auto; right:14px; transform:none; width:210px; padding:8px 10px 10px; }
 #incheon-dep.id-mobile .id-flight { top:6px; width:auto; display:flex; align-items:center; gap:8px; padding:4px 8px; border-radius:12px; }
 #incheon-dep.id-mobile .id-flight .route { font-size:11px; }
 #incheon-dep.id-mobile .id-flight .id-bar { width:70px; margin:0; }
