@@ -5,6 +5,35 @@ import * as THREE from 'three';
 import { createTaxi, disposeTaxi } from '../entities/taxiModel.js';
 import { createParkedCar } from '../entities/roadsterModel.js';
 
+// [bro-taxi] BRO 구역 전용 미국식 노란 택시. 공유 재질은 바꾸지 않고 이 인스턴스만 새 재질로 바꾼다.
+function makeUsTaxi(taxi) {
+  const yellow = new THREE.MeshLambertMaterial({ color: '#f6c21a' });
+  const bodyMats = new Set();
+  taxi.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material)) return;
+    const hex = o.material.color?.getHexString?.();
+    if (hex === 'ee7a20') { bodyMats.add(o.material); o.material = yellow; }
+  });
+  const sign = taxi.children.find((o) => o.isMesh && Array.isArray(o.material) && o.position.y > 1.5);
+  if (sign) {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 48;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff4c2'; g.fillRect(0, 0, 128, 48);
+    g.fillStyle = '#141414'; g.font = 'bold 32px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('TAXI', 64, 26);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.MeshBasicMaterial({ map: tex });
+    const side = new THREE.MeshLambertMaterial({ color: '#f2c230', emissive: '#f2c230', emissiveIntensity: 0.35 });
+    sign.material = [side, side, side, side, face, face];
+    sign.scale.set(1.1, 1, 1);
+  }
+  // 체커 띠
+  const checker = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.16, 4.2), new THREE.MeshLambertMaterial({ color: '#1b1b1b' }));
+  checker.position.set(0, 0.62, 0);
+  taxi.add(checker);
+  taxi.name = 'bro-us-taxi';
+}
+
 export const BRO_ORIGIN = { x: -24990, z: 9600 }; // 실제 BRO 터미널 부근 (스타베이스 로컬 좌표)
 export const BRO_BOUNDS = { x0: BRO_ORIGIN.x - 70, x1: BRO_ORIGIN.x + 70, z0: BRO_ORIGIN.z - 80, z1: BRO_ORIGIN.z + 55 };
 export const BRO_ARRIVAL = { x: BRO_ORIGIN.x, z: BRO_ORIGIN.z + 28, yaw: Math.PI };
@@ -357,6 +386,7 @@ export function createBroZone({ scene }) {
   shuttle.name = 'bro-shuttle';
   const taxi = createTaxi('orange');
   reusedTaxis.push(taxi);
+  makeUsTaxi(taxi);
   taxi.scale.setScalar(1.15);
   shuttle.add(taxi);
   shuttle.position.set(O.x + 2.8, 0.08, O.z - 39.5);
@@ -415,7 +445,7 @@ export function createBroZone({ scene }) {
     const x = -100 + rnd() * 200, z = -100 + rnd() * 150;
     if (Math.abs(x) < 16 && z > -49 && z < 16) continue;
     if (z > 11 && z < 61 && Math.abs(x) < 62) continue;
-    if (Math.abs(x) < 5 && z < -30) continue;
+    if (Math.abs(x) < 17 && z < -30) continue; // 주차장 차량 주변은 비워 둔다
     if (Math.abs(x) > 16 && Math.abs(x) < 44 && z > -58 && z < -34) continue;
     tuftSpots.push([x, z]);
     if (tuftSpots.length % 6 === 0) shrubSpots.push([x + 0.8, z + 0.5]);

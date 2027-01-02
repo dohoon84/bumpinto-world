@@ -199,11 +199,17 @@ export function createBroRoad({ scene }) {
   const reflMat = new THREE.MeshLambertMaterial({ color: '#f4f4f0' });
   const reflTopGeo = new THREE.BoxGeometry(0.1, 0.12, 0.1);
   const reflTopMat = new THREE.MeshBasicMaterial({ color: '#ffefb0' });
-  const poolGeo = new THREE.CircleGeometry(1, 14);
-  const poolMat = new THREE.MeshLambertMaterial({ color: '#3f7f8c' });
+  const poolGeo = new THREE.CircleGeometry(1, 18);
+  // 물 반사색: 하늘빛을 받는 광택 재질
+  const poolMat = new THREE.MeshPhongMaterial({ color: '#2f86a6', specular: '#dff4ff', shininess: 120 });
+  const rimGeo = new THREE.RingGeometry(1, 1.12, 18);
+  const rimMat = new THREE.MeshLambertMaterial({ color: '#8f8a5e', side: THREE.DoubleSide });
+  const reedGeo = new THREE.ConeGeometry(0.05, 1.3, 4);
+  reedGeo.translate(0, 0.65, 0);
+  const reedMat = new THREE.MeshLambertMaterial({ color: '#6f7d3c' });
   const carBodyGeo = new THREE.BoxGeometry(1.8, 0.7, 4.2);
   const carCabGeo = new THREE.BoxGeometry(1.6, 0.55, 2.0);
-  owned.push(reflGeo, reflMat, reflTopGeo, reflTopMat, poolGeo, poolMat, carBodyGeo, carCabGeo);
+  owned.push(reflGeo, reflMat, reflTopGeo, reflTopMat, poolGeo, poolMat, rimGeo, rimMat, reedGeo, reedMat, carBodyGeo, carCabGeo);
   const carMats = ['#d9dde2', '#2d4f7c', '#8a2f2f', '#3d3f44', '#c9c2b2'].map((c) => new THREE.MeshLambertMaterial({ color: c }));
   owned.push(...carMats);
   const shieldTex = (() => {
@@ -238,8 +244,8 @@ export function createBroRoad({ scene }) {
       const p = sampleRoute(pts, cum, s);
       for (const side of [-1, 1]) {
         if (rnd() < 0.45) continue;
-        const off = 22 + rnd() * 20;
-        pools.push([p.x + (-p.tz) * side * off, p.z + p.tx * side * off, 8 + rnd() * 12, 5 + rnd() * 7]);
+        const off = 13 + rnd() * 16;
+        pools.push([p.x + (-p.tz) * side * off, p.z + p.tx * side * off, 11 + rnd() * 12, 7 + rnd() * 8]);
       }
     }
     const pm = new THREE.InstancedMesh(poolGeo, poolMat, Math.max(1, pools.length));
@@ -248,21 +254,23 @@ export function createBroRoad({ scene }) {
       pm.setMatrixAt(i, mtx2);
     });
     pm.count = pools.length;
-    c.detail.add(rm, rt, pm);
-    // 맞은편 차량: 약 900m마다 반대 차선
-    if (Math.round(c.s0 / CHUNK) % 1 === 0) {
-      const s = c.s0 + 320;
-      if (s < total - 400 && s > 600) {
-        const p = sampleRoute(pts, cum, s);
-        const x = p.x - (-p.tz) * 1.7, z = p.z - p.tx * 1.7;
-        const m = carMats[Math.round(c.s0 / CHUNK) % carMats.length];
-        const body = new THREE.Mesh(carBodyGeo, m);
-        body.position.set(x, 0.55, z); body.rotation.y = p.yaw;
-        const cab = new THREE.Mesh(carCabGeo, m);
-        cab.position.set(x, 1.1, z); cab.rotation.y = p.yaw;
-        c.detail.add(body, cab);
+    const rim = new THREE.InstancedMesh(rimGeo, rimMat, Math.max(1, pools.length));
+    pools.forEach((q, i) => {
+      mtx2.compose(new THREE.Vector3(q[0], 0.005, q[1]), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3(q[2], q[3], 1));
+      rim.setMatrixAt(i, mtx2);
+    });
+    rim.count = pools.length;
+    const reeds = [];
+    pools.forEach((q, i) => {
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2 + i;
+        reeds.push([q[0] + Math.cos(a) * q[2] * 1.02, q[1] + Math.sin(a) * q[3] * 1.02, 0.8 + ((k * 7 + i) % 5) * 0.12]);
       }
-    }
+    });
+    const rdm = new THREE.InstancedMesh(reedGeo, reedMat, Math.max(1, reeds.length));
+    reeds.forEach((q, i) => { mtx2.compose(new THREE.Vector3(q[0], 0, q[1]), new THREE.Quaternion(), new THREE.Vector3(1, q[2], 1)); rdm.setMatrixAt(i, mtx2); });
+    rdm.count = reeds.length;
+    c.detail.add(rm, rt, pm, rim, rdm);
     // SH-4 표지와 거리 표지
     for (const [frac, kind] of [[0.25, 'shield'], [0.7, 'dist']]) {
       const s = c.s0 + (c.s1 - c.s0) * frac;
@@ -288,6 +296,28 @@ export function createBroRoad({ scene }) {
     }
   }
 
+  // 맞은편 차량: 반대 차선을 따라 움직이는 인스턴스. 플레이어 주변 구간에서 순환한다.
+  const TRAFFIC_N = 14, TRAFFIC_SPAN = 2400, TRAFFIC_SPEED = 22;
+  const traffic = new THREE.Group();
+  traffic.name = 'bro-oncoming';
+  const tBodyGeo = new THREE.BoxGeometry(1.8, 0.62, 4.3);
+  const tCabGeo = new THREE.BoxGeometry(1.62, 0.52, 2.1);
+  const tLampGeo = new THREE.BoxGeometry(1.7, 0.12, 0.06);
+  const tBodyMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const tCabMat = new THREE.MeshLambertMaterial({ color: '#1d2a36' });
+  const tLampMat = new THREE.MeshBasicMaterial({ color: '#fff6cf' });
+  owned.push(tBodyGeo, tCabGeo, tLampGeo, tBodyMat, tCabMat, tLampMat);
+  const tBody = new THREE.InstancedMesh(tBodyGeo, tBodyMat, TRAFFIC_N);
+  const tCab = new THREE.InstancedMesh(tCabGeo, tCabMat, TRAFFIC_N);
+  const tLamp = new THREE.InstancedMesh(tLampGeo, tLampMat, TRAFFIC_N);
+  const palette = ['#d9dde2', '#2d4f7c', '#8a2f2f', '#3d3f44', '#c9c2b2', '#e8e2d0', '#3f6b4a'];
+  for (let i = 0; i < TRAFFIC_N; i++) tBody.setColorAt(i, new THREE.Color(palette[i % palette.length]));
+  for (const m of [tBody, tCab, tLamp]) m.frustumCulled = false; // 인스턴스가 움직여 초기 경계구로는 잘못 컬링된다
+  traffic.add(tBody, tCab, tLamp);
+  root.add(traffic);
+  const tm = new THREE.Matrix4(), tq = new THREE.Quaternion(), tv = new THREE.Vector3(), ts = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  let trafficT = 0, lastNow = performance.now(), playerS = 0;
+
   // 동쪽 바다 수평선
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(9000, 42000), new THREE.MeshLambertMaterial({ color: '#3d7f9c' }));
   ocean.rotation.x = -Math.PI / 2;
@@ -298,6 +328,35 @@ export function createBroRoad({ scene }) {
     root, pts, cum, total: total || BRO_ROUTE_LENGTH, chunks,
     sample(s) { return sampleRoute(pts, cum, s); },
     update(px, pz) {
+      const now = performance.now();
+      trafficT += Math.min(0.1, (now - lastNow) / 1000);
+      lastNow = now;
+      // 플레이어의 경로상 위치(가까운 청크 기준 근사)
+      let best = Infinity;
+      for (const c of chunks) {
+        const d = Math.hypot(px - c.x, pz - c.z);
+        if (d < best) { best = d; playerS = (c.s0 + c.s1) / 2; }
+      }
+      if (best < 1500) {
+        const base = playerS - 700;
+        for (let i = 0; i < TRAFFIC_N; i++) {
+          let u = (i * TRAFFIC_SPAN / TRAFFIC_N - trafficT * TRAFFIC_SPEED) % TRAFFIC_SPAN;
+          if (u < 0) u += TRAFFIC_SPAN;
+          const cs = Math.max(0, Math.min(total, base + u));
+          const p = sampleRoute(pts, cum, cs);
+          const x = p.x - (-p.tz) * 1.8, z = p.z - p.tx * 1.8;
+          tq.setFromAxisAngle(up, p.yaw + Math.PI);
+          tm.compose(tv.set(x, 0.5, z), tq, ts); tBody.setMatrixAt(i, tm);
+          tm.compose(tv.set(x, 1.02, z - 0), tq, ts);
+          // 캐빈은 차체 뒤쪽으로 약간
+          const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+          tm.compose(tv.set(x - fx * 0.3, 1.02, z - fz * 0.3), tq, ts); tCab.setMatrixAt(i, tm);
+          // 전조등: 맞은편 차량의 앞은 경로 반대 방향
+          tm.compose(tv.set(x - fx * 2.16, 0.58, z - fz * 2.16), tq, ts); tLamp.setMatrixAt(i, tm);
+        }
+        tBody.instanceMatrix.needsUpdate = true; tCab.instanceMatrix.needsUpdate = true; tLamp.instanceMatrix.needsUpdate = true;
+        traffic.visible = true;
+      } else traffic.visible = false;
       for (const c of chunks) {
         const d = Math.hypot(px - c.x, pz - c.z);
         c.g.visible = d < 2200;
