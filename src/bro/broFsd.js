@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { BRO_ORIGIN as O } from './broZone.js';
 import { BRO_SPEED_LIMITS } from './broRoute.js';
+import { createSedan } from './broModels.js';
+export { createSedan };
 
 export function broFsdEnabled(search = typeof location !== 'undefined' ? location.search : '') {
   return new URLSearchParams(search || '').get('brofsd') !== '0';
@@ -15,65 +17,6 @@ function limitAt(s) {
   return BRO_SPEED_LIMITS[BRO_SPEED_LIMITS.length - 1][2];
 }
 
-function mat(color, opts = {}) { return new THREE.MeshLambertMaterial({ color, ...opts }); }
-
-function wheel(r = 0.34) {
-  const g = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.24, 18), mat('#15171a'));
-  tire.rotation.z = Math.PI / 2;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.26, 16), mat('#d5dbe2'));
-  rim.rotation.z = Math.PI / 2;
-  g.add(tire, rim);
-  return g;
-}
-
-export function createSedan() {
-  const car = new THREE.Group();
-  car.name = 'bro-fsd-sedan';
-  const paint = mat('#e8edf2');
-  const dark = mat('#1c1f24');
-  const glass = new THREE.MeshPhysicalMaterial({ color: '#8fb7d4', transparent: true, opacity: 0.42, roughness: 0.08 });
-  const add = (m, x, y, z) => { m.position.set(x, y, z); car.add(m); return m; };
-  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14), paint);
-  body.scale.set(0.95, 0.38, 2.25);
-  add(body, 0, 0.48, 0);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), paint);
-  nose.scale.set(0.9, 0.26, 0.7);
-  add(nose, 0, 0.46, 1.55);
-  const roof = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), glass);
-  roof.scale.set(0.78, 0.34, 1.15);
-  add(roof, 0, 0.86, -0.1);
-  // 전면 그릴 없이 매끈한 범퍼, 얇은 헤드라이트
-  const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.16, 0.12), paint);
-  add(bumper, 0, 0.32, 2.12);
-  for (const x of [-0.55, 0.55]) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: '#f4fbff' }));
-    add(lamp, x, 0.52, 2.05);
-  }
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: '#e12626' }));
-  add(tail, 0, 0.58, -2.15);
-  for (const x of [-0.34, 0.34]) {
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.46), mat('#2b2f36'));
-    add(seat, x, 0.52, -0.05);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.1), mat('#343a44'));
-    add(back, x, 0.76, -0.32);
-  }
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), new THREE.MeshBasicMaterial({ color: '#7ec8ff' }));
-  screen.rotation.x = -0.2;
-  add(screen, 0, 0.78, 0.42);
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.1, 0.28), dark);
-  add(dash, 0, 0.66, 0.55);
-  const wheels = [];
-  for (const [x, z] of [[-0.82, 1.3], [0.82, 1.3], [-0.82, -1.3], [0.82, -1.3]]) {
-    const w = wheel();
-    w.position.set(x, 0.34, z);
-    car.add(w);
-    wheels.push(w);
-  }
-  car.userData.wheels = wheels;
-  return car;
-}
-
 function marker() {
   const g = new THREE.Group();
   const m = new THREE.MeshBasicMaterial({ color: '#5ad0ff' });
@@ -82,7 +25,7 @@ function marker() {
   const stem = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.45, 0.16), m);
   stem.position.y = 0.48;
   g.add(cone, stem);
-  g.scale.setScalar(0.7);
+  g.scale.setScalar(1.35);
   return g;
 }
 
@@ -93,7 +36,8 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   car.rotation.y = 0.5;
   scene.add(car);
   const mark = marker();
-  scene.add(mark);
+  mark.position.set(0, 2.2, 0);
+  car.add(mark);
 
   const prompt = document.createElement('button');
   prompt.id = 'bro-fsd-prompt';
@@ -103,7 +47,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   const hud = document.createElement('div');
   hud.id = 'bro-fsd-hud';
   hud.style.cssText = 'position:fixed;left:12px;bottom:150px;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:10px 12px;border-radius:14px;font:700 13px system-ui;min-width:168px;';
-  hud.innerHTML = '<div style="font-weight:900;margin-bottom:4px">FSD 자율주행 (Self-Driving)</div><canvas width="150" height="90" style="display:block;background:#102033;border-radius:8px"></canvas><div class="spd" style="font-size:26px;font-weight:900;margin-top:4px">0 km/h</div><div class="lim" style="display:inline-block;background:#fff;color:#111;border:3px solid #c00;border-radius:6px;padding:2px 8px;font-weight:900"></div><div class="rem"></div><div class="eta"></div><div style="margin-top:6px;display:flex;gap:6px;pointer-events:auto"><button type="button" data-fsd="view">시점</button><button type="button" data-fsd="exit">내리기</button></div>';
+  hud.innerHTML = '<div style="font-weight:900;margin-bottom:4px">FSD 자율주행 (Self-Driving)</div><canvas width="150" height="90" style="display:block;background:#102033;border-radius:8px"></canvas><div class="spd" style="font-size:26px;font-weight:900;margin-top:4px">0 km/h</div><div class="lim" style="display:inline-block;background:#fff;color:#111;border:3px solid #c00;border-radius:6px;padding:2px 8px;font-weight:900"></div><div class="rem"></div><div class="eta"></div><div style="margin-top:6px;display:flex;gap:6px;pointer-events:auto"><button type="button" data-fsd="view">시점</button><button type="button" data-fsd="mode">직접 운전</button><button type="button" data-fsd="exit">내리기</button></div>';
   document.body.appendChild(hud);
   const canvas = hud.querySelector('canvas');
   const ctx2 = canvas.getContext('2d');
@@ -114,6 +58,40 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   let interior = false;
   let t = 0;
   let done = false;
+  let etaCache = -1, etaClock = 0;
+  let manual = false;
+  let mh = 0.5;
+  const keys = new Set();
+  const pedal = { gas: false, brake: false };
+  const pedals = document.createElement('div');
+  pedals.id = 'bro-fsd-pedals';
+  pedals.style.cssText = 'position:fixed;right:14px;bottom:150px;display:none;z-index:48;gap:10px;flex-direction:column;';
+  if (mobile) {
+    for (const [k, label, bg] of [['gas', '가속', '#3ecf6a'], ['brake', '브레이크', '#ff6b5a']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = 'width:86px;height:64px;border:0;border-radius:16px;font:900 16px system-ui;color:#fff;background:' + bg + ';touch-action:none;';
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pedal[k] = true; });
+      const off = (e) => { e.preventDefault(); pedal[k] = false; };
+      b.addEventListener('pointerup', off);
+      b.addEventListener('pointercancel', off);
+      b.addEventListener('pointerleave', off);
+      pedals.appendChild(b);
+    }
+    document.body.appendChild(pedals);
+  }
+  addEventListener('keydown', (e) => keys.add(e.code));
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  const modeBtn = hud.querySelector('[data-fsd=mode]');
+  function setManual(on) {
+    manual = on;
+    if (on) mh = state.h;
+    else s = projectS(state.x, state.z);
+    modeBtn.textContent = on ? 'FSD 켜기' : '직접 운전';
+    hud.querySelector('div').textContent = on ? '직접 운전 (Manual)' : 'FSD 자율주행 (Self-Driving)';
+  }
+  modeBtn.onclick = (e) => { e.stopPropagation(); if (active) setManual(!manual); };
   const state = { x: car.position.x, z: car.position.z, h: 0.5 };
 
   function near() {
@@ -140,6 +118,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     s = projectS(state.x, state.z);
     v = 0;
     interior = false;
+    setManual(false);
     player.visible = false;
     hud.style.display = 'block';
     cam.dist = 11;
@@ -152,6 +131,8 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     player.visible = true;
     player.position.set(state.x + Math.cos(state.h) * 2.4, 0.12, state.z - Math.sin(state.h) * 2.4);
     hud.style.display = 'none';
+    pedals.style.display = 'none';
+    pedal.gas = pedal.brake = false;
     cam.dist = 7;
     cam.pitch = 0.18;
   }
@@ -167,6 +148,22 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     }
     if (active && e.code === 'KeyC') interior = !interior;
   }, true);
+
+  function simulateEta(from, v0) {
+    let ss = from, vv = Math.max(0, v0), time = 0;
+    const step = 0.5;
+    for (let i = 0; i < 20000 && ss < road.total - 0.4; i++) {
+      const remain = road.total - ss;
+      let target = Math.min(limitAt(ss) * MPH, curveSpeed(ss));
+      const stopD = (vv * vv) / (2 * 2.4);
+      if (remain < stopD + 1.5) target = Math.min(target, Math.sqrt(Math.max(0, 2 * 2.0 * remain)));
+      if (vv < target) vv = Math.min(target, vv + 1.8 * step);
+      else vv = Math.max(target, vv - 2.6 * step);
+      ss += Math.max(vv, 0.5) * step;
+      time += step;
+    }
+    return time;
+  }
 
   function curveSpeed(at) {
     let k = 0;
@@ -205,7 +202,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     car,
     update(dt) {
       t += dt;
-      mark.position.set(state.x, 3.2 + Math.sin(t * 3) * 0.22, state.z);
+      mark.position.set(0, 2.2 + Math.sin(t * 3.2) * 0.3, 0);
       mark.visible = !active;
       if (!active) {
         const n = near() && !done;
@@ -215,19 +212,42 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
       }
       prompt.style.display = mobile ? 'block' : 'none';
       if (mobile) prompt.textContent = '내리기';
+      if (manual) {
+        let throttle = 0, steerIn = 0;
+        if (keys.has('KeyW') || keys.has('ArrowUp') || pedal.gas) throttle = 1;
+        if (keys.has('KeyS') || keys.has('ArrowDown') || pedal.brake) throttle = -1;
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) steerIn = 1;
+        if (keys.has('KeyD') || keys.has('ArrowRight')) steerIn = -1;
+        if (throttle > 0) v += 8 * dt;
+        else if (throttle < 0) v -= 12 * dt;
+        else v *= Math.max(0, 1 - 0.6 * dt);
+        v = Math.max(-6, Math.min(38, v));
+        mh += steerIn * 0.55 * dt * Math.max(-1.6, Math.min(1.6, v * 0.12));
+        state.x += Math.sin(mh) * v * dt;
+        state.z += Math.cos(mh) * v * dt;
+        state.h = mh;
+        s = projectS(state.x, state.z);
+        pedals.style.display = mobile ? 'flex' : 'none';
+      } else {
+        pedals.style.display = 'none';
+      }
       const limitMph = limitAt(s);
-      let target = Math.min(limitMph * MPH, curveSpeed(s));
       const remain = Math.max(0, road.total - s);
-      const stopD = (v * v) / (2 * 2.4);
-      if (remain < stopD + 1.5) target = Math.min(target, Math.sqrt(Math.max(0, 2 * 2.0 * remain)));
-      if (v < target) v = Math.min(target, v + 1.8 * dt);
-      else v = Math.max(target, v - 2.6 * dt);
-      s = Math.min(road.total, s + v * dt);
-      const p = road.sample(s);
-      // 우측 차선
-      state.x = p.x + (-p.tz) * 1.7;
-      state.z = p.z + p.tx * 1.7;
-      state.h = p.yaw;
+      if (!manual) {
+        let target = Math.min(limitMph * MPH, curveSpeed(s));
+        const stopD = (v * v) / (2 * 2.4);
+        if (remain < stopD + 1.5) target = Math.min(target, Math.sqrt(Math.max(0, 2 * 2.0 * remain)));
+        if (v < target) v = Math.min(target, v + 1.8 * dt);
+        else v = Math.max(target, v - 2.6 * dt);
+      }
+      if (!manual) {
+        s = Math.min(road.total, s + v * dt);
+        const p = road.sample(s);
+        // 우측 차선
+        state.x = p.x + (-p.tz) * 1.7;
+        state.z = p.z + p.tx * 1.7;
+        state.h = p.yaw;
+      }
       car.position.set(state.x, 0.02, state.z);
       car.rotation.y = state.h;
       for (const w of car.userData.wheels) w.rotation.x += v * dt / 0.34;
@@ -243,11 +263,9 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
         const want = state.h + Math.PI;
         cam.yaw += Math.atan2(Math.sin(want - cam.yaw), Math.cos(want - cam.yaw)) * Math.min(1, dt * 3);
       }
-      let eta = 0;
-      for (const [a, b, mph] of BRO_SPEED_LIMITS) {
-        const lo = Math.max(a, s), hi = Math.min(b, road.total);
-        if (hi > lo) eta += (hi - lo) / (mph * MPH);
-      }
+      etaClock -= dt;
+      if (etaClock <= 0 || etaCache < 0) { etaCache = simulateEta(s, v); etaClock = 1; }
+      const eta = etaCache;
       drawHud(limitMph, remain, eta);
       if (s >= road.total - 0.4) {
         done = true;
