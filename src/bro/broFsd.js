@@ -36,7 +36,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   car.userData.perfNoInstance = true;
   car.userData.perfNoCull = true;
   const lx = 12.69, lz = -38.77; // 연결 도로 우측 차선
-  car.position.set(O.x + lx, 0.02, O.z + lz);
+  car.position.set(O.x + lx, 0.036, O.z + lz);
   car.rotation.y = 0.4928;
   scene.add(car);
   const mark = marker();
@@ -323,7 +323,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
         state.z = p.z + p.tx * 1.7;
         state.h = p.yaw;
       }
-      car.position.set(state.x, 0.02, state.z);
+      car.position.set(state.x, 0.036, state.z);
       car.rotation.y = state.h;
       for (const w of car.userData.wheels) w.rotation.x += v * dt / 0.34;
       player.position.set(state.x, 0.45, state.z);

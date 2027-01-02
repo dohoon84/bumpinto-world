@@ -107,20 +107,20 @@ export function createBroRoad({ scene }) {
     samples.push({ ...sampleRoute(pts, cum, s1), s: s1 });
     const g = new THREE.Group();
     g.name = 'bro-road-chunk-' + ci;
-    const ground = ribbon(samples, 46, -0.04, ci % 3 === 1 ? '#b7b48a' : '#c3be93', owned);
-    const shoulder = ribbon(samples, ROAD_W / 2 + 1.3, 0.01, '#b9a77a', owned);
-    const road = ribbon(samples, ROAD_W / 2, 0.03, '#4d5258', owned);
+    const ground = ribbon(samples, 46, 0.0, ci % 3 === 1 ? '#b8b282' : '#c6bf8f', owned);
+    const shoulder = ribbon(samples, ROAD_W / 2 + 1.3, 0.016, '#b9a77a', owned);
+    const road = ribbon(samples, ROAD_W / 2, 0.035, '#4d5258', owned);
     // 중앙 이중 황색선
     const line = new THREE.Group();
     for (const off of [-0.11, 0.11]) {
       const shifted = samples.map((p) => ({ ...p, x: p.x + (-p.tz) * off, z: p.z + p.tx * off }));
-      line.add(ribbon(shifted, 0.055, 0.048, '#f2c230', owned));
+      line.add(ribbon(shifted, 0.055, 0.052, '#f2c230', owned));
     }
     // 가장자리 흰 선
     const edges = [];
     for (const side of [-1, 1]) {
       const shifted = samples.map((p) => ({ ...p, x: p.x + (-p.tz) * side * (ROAD_W / 2 - 0.25), z: p.z + p.tx * side * (ROAD_W / 2 - 0.25) }));
-      edges.push(ribbon(shifted, 0.07, 0.046, '#f4f1e6', owned));
+      edges.push(ribbon(shifted, 0.07, 0.049, '#f4f1e6', owned));
     }
     g.add(ground, shoulder, road, line, ...edges);
     const east = samples.map((p) => ({ ...p, x: p.x + 150 }));
@@ -201,17 +201,19 @@ export function createBroRoad({ scene }) {
   const reflMat = new THREE.MeshLambertMaterial({ color: '#f4f4f0' });
   const reflTopGeo = new THREE.BoxGeometry(0.1, 0.12, 0.1);
   const reflTopMat = new THREE.MeshBasicMaterial({ color: '#ffefb0' });
-  const poolGeo = new THREE.CircleGeometry(1, 18);
-  // 물 반사색: 하늘빛을 받는 광택 재질
-  const poolMat = new THREE.MeshPhongMaterial({ color: '#2f86a6', specular: '#dff4ff', shininess: 120 });
-  const rimGeo = new THREE.RingGeometry(1, 1.12, 18);
-  const rimMat = new THREE.MeshLambertMaterial({ color: '#8f8a5e', side: THREE.DoubleSide });
-  const reedGeo = new THREE.ConeGeometry(0.05, 1.3, 4);
-  reedGeo.translate(0, 0.65, 0);
-  const reedMat = new THREE.MeshLambertMaterial({ color: '#6f7d3c' });
+  const poolGeo = new THREE.CircleGeometry(1, 22);
+  // 깊은 습지 물색 + 얕은 물가 띠 + 젖은 흙 테두리 + 갈대 띠로 대비를 높인다
+  const poolMat = new THREE.MeshPhongMaterial({ color: '#115875', emissive: '#051e2b', specular: '#e6f8ff', shininess: 140 });
+  const edgeGeo = new THREE.RingGeometry(0.84, 1.0, 22);
+  const edgeMat = new THREE.MeshLambertMaterial({ color: '#4da8be', side: THREE.DoubleSide });
+  const rimGeo = new THREE.RingGeometry(0.98, 1.18, 22);
+  const rimMat = new THREE.MeshLambertMaterial({ color: '#5c5438', side: THREE.DoubleSide });
+  const reedGeo = new THREE.ConeGeometry(0.12, 1.55, 5);
+  reedGeo.translate(0, 0.77, 0);
+  const reedMat = new THREE.MeshLambertMaterial({ color: '#4a6b28' });
   const carBodyGeo = new THREE.BoxGeometry(1.8, 0.7, 4.2);
   const carCabGeo = new THREE.BoxGeometry(1.6, 0.55, 2.0);
-  owned.push(reflGeo, reflMat, reflTopGeo, reflTopMat, poolGeo, poolMat, rimGeo, rimMat, reedGeo, reedMat, carBodyGeo, carCabGeo);
+  owned.push(reflGeo, reflMat, reflTopGeo, reflTopMat, poolGeo, poolMat, edgeGeo, edgeMat, rimGeo, rimMat, reedGeo, reedMat, carBodyGeo, carCabGeo);
   const carMats = ['#d9dde2', '#2d4f7c', '#8a2f2f', '#3d3f44', '#c9c2b2'].map((c) => new THREE.MeshLambertMaterial({ color: c }));
   owned.push(...carMats);
   const shieldTex = (() => {
@@ -250,29 +252,29 @@ export function createBroRoad({ scene }) {
         pools.push([p.x + (-p.tz) * side * off, p.z + p.tx * side * off, 11 + rnd() * 12, 7 + rnd() * 8]);
       }
     }
+    const rotX = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
     const pm = new THREE.InstancedMesh(poolGeo, poolMat, Math.max(1, pools.length));
-    pools.forEach((q, i) => {
-      mtx2.compose(new THREE.Vector3(q[0], 0.0, q[1]), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3(q[2], q[3], 1));
-      pm.setMatrixAt(i, mtx2);
-    });
-    pm.count = pools.length;
+    const em = new THREE.InstancedMesh(edgeGeo, edgeMat, Math.max(1, pools.length));
     const rim = new THREE.InstancedMesh(rimGeo, rimMat, Math.max(1, pools.length));
     pools.forEach((q, i) => {
-      mtx2.compose(new THREE.Vector3(q[0], 0.005, q[1]), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3(q[2], q[3], 1));
-      rim.setMatrixAt(i, mtx2);
+      const sc = new THREE.Vector3(q[2], q[3], 1);
+      mtx2.compose(new THREE.Vector3(q[0], 0.018, q[1]), rotX, sc); pm.setMatrixAt(i, mtx2);
+      mtx2.compose(new THREE.Vector3(q[0], 0.022, q[1]), rotX, sc); em.setMatrixAt(i, mtx2);
+      mtx2.compose(new THREE.Vector3(q[0], 0.025, q[1]), rotX, sc); rim.setMatrixAt(i, mtx2);
     });
-    rim.count = pools.length;
+    pm.count = pools.length; em.count = pools.length; rim.count = pools.length;
     const reeds = [];
     pools.forEach((q, i) => {
-      for (let k = 0; k < 7; k++) {
-        const a = (k / 7) * Math.PI * 2 + i;
-        reeds.push([q[0] + Math.cos(a) * q[2] * 1.02, q[1] + Math.sin(a) * q[3] * 1.02, 0.8 + ((k * 7 + i) % 5) * 0.12]);
+      for (let k = 0; k < 26; k++) {
+        const a = (k / 26) * Math.PI * 2 + i * 0.7 + ((k * 13) % 7) * 0.04;
+        const rr = 1.03 + ((k * 5 + i) % 4) * 0.04;
+        reeds.push([q[0] + Math.cos(a) * q[2] * rr, q[1] + Math.sin(a) * q[3] * rr, 0.75 + ((k * 7 + i) % 6) * 0.14]);
       }
     });
     const rdm = new THREE.InstancedMesh(reedGeo, reedMat, Math.max(1, reeds.length));
-    reeds.forEach((q, i) => { mtx2.compose(new THREE.Vector3(q[0], 0, q[1]), new THREE.Quaternion(), new THREE.Vector3(1, q[2], 1)); rdm.setMatrixAt(i, mtx2); });
+    reeds.forEach((q, i) => { mtx2.compose(new THREE.Vector3(q[0], 0.02, q[1]), new THREE.Quaternion(), new THREE.Vector3(1, q[2], 1)); rdm.setMatrixAt(i, mtx2); });
     rdm.count = reeds.length;
-    c.detail.add(rm, rt, pm, rim, rdm);
+    c.detail.add(rm, rt, pm, em, rim, rdm);
     // SH-4 표지와 거리 표지
     for (const [frac, kind] of [[0.25, 'shield'], [0.7, 'dist']]) {
       const s = c.s0 + (c.s1 - c.s0) * frac;

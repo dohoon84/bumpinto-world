@@ -33,7 +33,7 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
   scene.add(root);
   const vehicles = [];
   const addVehicle = (mesh, kind, lx, lz, yaw) => {
-    mesh.position.set(O.x + lx, 0.02, O.z + lz);
+    mesh.position.set(O.x + lx, 0.036, O.z + lz);
     mesh.rotation.y = yaw;
     root.add(mesh);
     const marker = arrowMesh();
@@ -164,7 +164,7 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
       if (pedal.brake) throttle = -1;
       pedals.show(mobile);
       stepVehicle(driving, dt, throttle, steerIn, { maxV: driving.kind === 'bike' ? 32 : 38, wb: driving.kind === 'bike' ? 1.56 : 2.76 });
-      driving.mesh.position.set(driving.x, 0.02, driving.z);
+      driving.mesh.position.set(driving.x, 0.036, driving.z);
       driving.mesh.rotation.y = driving.h;
       for (const w of driving.mesh.userData.wheels || []) w.rotation.x += driving.v * dt / 0.34;
       player.position.set(driving.x, 0.4, driving.z);

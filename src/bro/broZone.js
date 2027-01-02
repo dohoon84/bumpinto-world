@@ -359,8 +359,8 @@ export function createBroZone({ scene }) {
   sign(label('ARRIVALS EXIT', '도착 출구', 6.2, 1.4), 4.0, 0.9, 0, 4.25, -31.98, 0);
 
   // 바깥 승차장, 출구 캐노피, 짧은 도로
-  box(0, 0.05, -40, 36, 0.06, 16, '#cfc6b2');
-  box(0, 0.07, -48, 8, 0.04, 32, '#5c6168');
+  box(0, 0.01, -40, 36, 0.02, 16, '#cfc6b2');
+  box(0, 0.018, -48, 8, 0.02, 32, '#5c6168');
   box(0, 3.85, -37.2, 16, 0.22, 9.6, '#f4efe4');
   box(0, 3.83, -42.0, 16.1, 0.36, 0.12, '#234f7c');
   // 출구 캐노피에 가리지 않도록 캐노피 앞쪽 위에 공항 표지를 단다
@@ -389,7 +389,7 @@ export function createBroZone({ scene }) {
   makeUsTaxi(taxi);
   taxi.scale.setScalar(1.15);
   shuttle.add(taxi);
-  shuttle.position.set(O.x + 2.8, 0.08, O.z - 39.5);
+  shuttle.position.set(O.x + 2.8, 0.03, O.z - 39.5);
   shuttle.rotation.y = Math.PI;
   root.add(shuttle);
   block(1.6, 4.0, -42.6, -36.4);
