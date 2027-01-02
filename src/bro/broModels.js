@@ -69,6 +69,7 @@ function getShared() {
     rimAero: new THREE.MeshStandardMaterial({ color: '#ffffff', map: rimTex(10), roughness: 0.4, metalness: 0.55, envMap: env, envMapIntensity: 0.9 }),
     rimWire: new THREE.MeshStandardMaterial({ color: '#ffffff', map: rimTex(18), roughness: 0.3, metalness: 0.8, envMap: env, envMapIntensity: 1.0 }),
     glass: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: '#0d1117', metalness: 0.6, roughness: 0.08, envMap: env, envMapIntensity: 1.3, transparent: true, opacity: 0.8 }),
+    paintRoof: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.5, roughness: 0.28, map: satinTex(), envMap: env, envMapIntensity: 1.0, side: THREE.DoubleSide }),
     roofGlass: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: '#05070a', metalness: 0.35, roughness: 0.12, envMap: env, envMapIntensity: 0.55 }),
     lamp: new THREE.MeshBasicMaterial({ color: '#ffffff', vertexColors: true }),
     lampGlass: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.2, roughness: 0.1, envMap: env, envMapIntensity: 1.2, transparent: true, opacity: 0.55 }),
@@ -289,6 +290,9 @@ export function createSportsCar(color = '#c81e2a') {
     ]),
   ];
   const gm = add(merged(glass), S.glass, false); gm.renderOrder = 2;
+  // 911 패스트백 지붕: A필러부터 뒤 엔진 커버까지 이어지는 차체색 곡면
+  const roofM = add(paint(topPanel(up, 0.25, -1.24, 0.93, 0.016, 8), "#c81e2a"), S.paint);
+  roofM.material = S.paintRoof;
 
   // 검정 트림: 휠아치 립, 앞 흡기구, 뒤 디퓨저, 사이드 스커트, 미러 베이스, 실내 바닥
   const trim = [];
