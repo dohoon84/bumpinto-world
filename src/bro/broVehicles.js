@@ -28,6 +28,7 @@ function arrowMesh() {
 export function createBroDrive({ scene, road, player, cam, mobile }) {
   const root = new THREE.Group();
   root.name = 'bro-drive';
+  root.userData.perfNoInstance = true; // 주차 위치에 잡힌 인스턴서 경계구 때문에 주행 중 차가 컬링되지 않게
   scene.add(root);
   const vehicles = [];
   const addVehicle = (mesh, kind, lx, lz, yaw) => {
