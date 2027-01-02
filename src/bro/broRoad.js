@@ -200,8 +200,9 @@ export function createBroRoad({ scene }) {
       const p = sampleRoute(pts, cum, s);
       for (const side of [-1, 1]) {
         if (rnd() < 0.45) continue;
-        const off = 13 + rnd() * 16;
-        pools.push([p.x + (-p.tz) * side * off, p.z + p.tx * side * off, 11 + rnd() * 12, 7 + rnd() * 8]);
+        const rx = 8 + rnd() * 8, rz = 6 + rnd() * 6;
+        const off = Math.max(rx, rz) * 1.25 + 8 + rnd() * 10;
+        pools.push([p.x + (-p.tz) * side * off, p.z + p.tx * side * off, rx, rz]);
       }
     }
     const rotX = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
