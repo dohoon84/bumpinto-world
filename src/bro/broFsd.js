@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { BRO_ORIGIN as O } from './broZone.js';
 import { BRO_SPEED_LIMITS } from './broRoute.js';
-import { createSedan } from './broModels.js';
+import { createSedan, createBounceArrow } from './broModels.js';
 import { createDrivePedals } from './broPedals.js';
 import { stepVehicle, followCamera } from './broDrivePhysics.js';
 export { createSedan };
@@ -15,20 +15,8 @@ export function broFsdEnabled(search = typeof location !== 'undefined' ? locatio
 const MPH = 0.44704;
 
 function limitAt(s) {
-  for (const [a, b, mph] of BRO_SPEED_LIMITS) if (s <= b) return mph;
+  for (const [, b, mph] of BRO_SPEED_LIMITS) if (s <= b) return mph;
   return BRO_SPEED_LIMITS[BRO_SPEED_LIMITS.length - 1][2];
-}
-
-function marker() {
-  const g = new THREE.Group();
-  const m = new THREE.MeshBasicMaterial({ color: '#5ad0ff' });
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.6, 4), m);
-  cone.rotation.x = Math.PI;
-  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.45, 0.16), m);
-  stem.position.y = 0.48;
-  g.add(cone, stem);
-  g.scale.setScalar(1.35);
-  return g;
 }
 
 export function createBroFsd({ scene, road, player, cam, mobile }) {
@@ -39,7 +27,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   car.position.set(O.x + lx, 0.036, O.z + lz);
   car.rotation.y = 0.4928;
   scene.add(car);
-  const mark = marker();
+  const mark = createBounceArrow('#5ad0ff');
   mark.position.set(0, 2.2, 0);
   car.add(mark);
 

@@ -2,7 +2,7 @@
 //   ?brodrive=0 이면 끈다. 로고·상표 이름은 쓰지 않는다.
 import * as THREE from 'three';
 import { BRO_ORIGIN as O } from './broZone.js';
-import { createSportsCar, createMotorcycle } from './broModels.js';
+import { createSportsCar, createMotorcycle, createBounceArrow } from './broModels.js';
 import { createDrivePedals } from './broPedals.js';
 import { stepVehicle, followCamera } from './broDrivePhysics.js';
 export { createSportsCar, createMotorcycle };
@@ -10,19 +10,6 @@ export { createSportsCar, createMotorcycle };
 export function broDriveEnabled(search = typeof location !== 'undefined' ? location.search : '') {
   const q = new URLSearchParams(search || '');
   return q.get('brodrive') !== '0';
-}
-
-function arrowMesh() {
-  const g = new THREE.Group();
-  const m = new THREE.MeshBasicMaterial({ color: '#ffd23f' });
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.7, 4), m);
-  cone.rotation.x = Math.PI;
-  cone.position.y = 0.2;
-  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.55, 0.22), m);
-  stem.position.y = 0.75;
-  g.add(cone, stem);
-  g.scale.setScalar(1.35);
-  return g;
 }
 
 export function createBroDrive({ scene, road, player, cam, mobile }) {
@@ -36,7 +23,7 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
     mesh.position.set(O.x + lx, 0.036, O.z + lz);
     mesh.rotation.y = yaw;
     root.add(mesh);
-    const marker = arrowMesh();
+    const marker = createBounceArrow('#ffd23f');
     marker.position.set(0, 2.1, 0);
     mesh.add(marker);
     vehicles.push({ mesh, kind, marker, x: mesh.position.x, z: mesh.position.z, h: yaw, v: 0, steer: 0 });

@@ -42,30 +42,6 @@ function ribbon(samples, half, y, color, owned) {
   return mesh;
 }
 
-function dashes(samples, y, owned) {
-  const pos = [], idx = [];
-  let run = 0;
-  for (let i = 1; i < samples.length; i++) {
-    const a = samples[i - 1], b = samples[i];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    const on = Math.floor(run / 6) % 2 === 0;
-    run += len;
-    if (!on) continue;
-    const nx = -a.tz, nz = a.tx;
-    const base = pos.length / 3;
-    pos.push(a.x + nx * 0.08, y, a.z + nz * 0.08, a.x - nx * 0.08, y, a.z - nz * 0.08);
-    const mx = -b.tz, mz = b.tx;
-    pos.push(b.x + mx * 0.08, y, b.z + mz * 0.08, b.x - mx * 0.08, y, b.z - mz * 0.08);
-    idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  const m = new THREE.MeshBasicMaterial({ color: '#f2d24a', side: THREE.DoubleSide });
-  owned.push(g, m);
-  return new THREE.Mesh(g, m);
-}
-
 function labelTex(text, sub) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 256;
@@ -160,39 +136,19 @@ export function createBroRoad({ scene }) {
   const postGeo = new THREE.CylinderGeometry(0.07, 0.07, 3.2, 6);
   const postMat = new THREE.MeshLambertMaterial({ color: '#8a8f96' });
   owned.push(signGeo, postGeo, postMat);
-  const signs = [];
   const marks = [Math.min(total - 100, 2400), total * 0.45, total * 0.75, total - 900];
   marks.forEach((s, i) => {
     const p = sampleRoute(pts, cum, s);
-    const side = -1;
-    const x = p.x + (-p.tz) * side * 7.2, z = p.z + p.tx * side * 7.2;
+    const x = p.x - (-p.tz) * 7.2, z = p.z - p.tx * 7.2;
     const post = new THREE.Mesh(postGeo, postMat);
     post.position.set(x, 1.6, z);
-    const tex = i === 0 ? signTex[0] : signTex[1];
-    if (i > 0) {
-      const mi = Math.max(1, Math.round((total - s) / 1609));
-      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-      const gg = c.getContext('2d');
-      gg.fillStyle = '#0b6b3a'; gg.fillRect(0, 0, 512, 256);
-      gg.strokeStyle = '#fff'; gg.lineWidth = 10; gg.strokeRect(8, 8, 496, 240);
-      gg.fillStyle = '#fff'; gg.textAlign = 'center'; gg.textBaseline = 'middle';
-      gg.font = 'bold 72px sans-serif'; gg.fillText('STARBASE', 256, 90, 460);
-      gg.font = 'bold 56px sans-serif'; gg.fillText(mi + ' MI', 256, 176);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; owned.push(t);
-      const m = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide }); owned.push(m);
-      const face = new THREE.Mesh(signGeo, m);
-      face.position.set(x, 3.1, z);
-      face.rotation.y = p.yaw + Math.PI;
-      root.add(post, face);
-      signs.push(face);
-      return;
-    }
+    const tex = i === 0 ? signTex[0] : labelTex('STARBASE', Math.max(1, Math.round((total - s) / 1609)) + ' MI');
+    if (i > 0) owned.push(tex);
     const m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); owned.push(m);
     const face = new THREE.Mesh(signGeo, m);
     face.position.set(x, 3.1, z);
     face.rotation.y = p.yaw + Math.PI;
     root.add(post, face);
-    signs.push(face);
   });
 
 
@@ -211,11 +167,7 @@ export function createBroRoad({ scene }) {
   const reedGeo = new THREE.ConeGeometry(0.12, 1.55, 5);
   reedGeo.translate(0, 0.77, 0);
   const reedMat = new THREE.MeshLambertMaterial({ color: '#4a6b28' });
-  const carBodyGeo = new THREE.BoxGeometry(1.8, 0.7, 4.2);
-  const carCabGeo = new THREE.BoxGeometry(1.6, 0.55, 2.0);
-  owned.push(reflGeo, reflMat, reflTopGeo, reflTopMat, poolGeo, poolMat, edgeGeo, edgeMat, rimGeo, rimMat, reedGeo, reedMat, carBodyGeo, carCabGeo);
-  const carMats = ['#d9dde2', '#2d4f7c', '#8a2f2f', '#3d3f44', '#c9c2b2'].map((c) => new THREE.MeshLambertMaterial({ color: c }));
-  owned.push(...carMats);
+  owned.push(reflGeo, reflMat, reflTopGeo, reflTopMat, poolGeo, poolMat, edgeGeo, edgeMat, rimGeo, rimMat, reedGeo, reedMat);
   const shieldTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 256;
     const g = c.getContext('2d');

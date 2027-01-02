@@ -36,7 +36,6 @@ export function createBroFlow(ctx) {
   let busy = false;
   let toastUntil = 0;
   let seq = null;
-  let tripT = 0;
   let tripDur = 6;
   let holdArrival = true;
   let shownStep = -1;

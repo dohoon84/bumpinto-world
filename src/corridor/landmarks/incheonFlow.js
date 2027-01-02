@@ -1,7 +1,7 @@
 // [incheon-dep] 출국 진행 — 체크인 → 보안검색 → 출국심사 → 면세구역 → 탑승구 → 탑승교 → 스타베이스.
 import { INCHEON_T1 as T, INCHEON_Y3 as Y } from './incheonFlags.js';
 import { DEP_GATES, DEP_LAYOUT as L, readPass, issuePass, updatePass, gateOf, passHtml, escapeHtml } from './incheonPass.js';
-import { incheonCabinEnabled, cabinAxis, seatSpot, CABIN } from './incheonCabin.js';
+import { incheonCabinEnabled, cabinAxis, seatSpot } from './incheonCabin.js';
 
 const LETTERS = 'ABCDEFGHIJKLM';
 const COUNTDOWN = 30;

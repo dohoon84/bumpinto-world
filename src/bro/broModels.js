@@ -291,7 +291,7 @@ export function createSportsCar(color = '#c81e2a') {
   ];
   const gm = add(merged(glass), S.glass, false); gm.renderOrder = 2;
   // 911 패스트백 지붕: A필러부터 뒤 엔진 커버까지 이어지는 차체색 곡면
-  const roofM = add(paint(topPanel(up, 0.25, -1.24, 0.93, 0.016, 8), "#c81e2a"), S.paint);
+  const roofM = add(paint(topPanel(up, 0.25, -1.24, 0.93, 0.016, 8), color), S.paint);
   roofM.material = S.paintRoof;
 
   // 검정 트림: 휠아치 립, 앞 흡기구, 뒤 디퓨저, 사이드 스커트, 미러 베이스, 실내 바닥
@@ -545,7 +545,6 @@ export function createSedan() {
 
   // 가운데 큰 터치스크린: 운전석 쪽(-z 면)에 화면
   const sc = document.createElement('canvas'); sc.width = 256; sc.height = 160;
-  sc.id = 'bro-sedan-screen-src'; sc.style.display = 'none'; document.body.appendChild(sc);
   const sg = sc.getContext('2d');
   sg.fillStyle = '#0b1a2b'; sg.fillRect(0, 0, 256, 160);
   sg.fillStyle = '#1f4f7a'; sg.fillRect(8, 8, 150, 144);
@@ -568,4 +567,18 @@ export function createSedan() {
   car.userData.body = body;
   car.userData.screen = { canvas: sc, texture: sct };
   return car;
+}
+
+// 차량 위 안내 화살표 (스포츠카·오토바이·FSD 공용)
+export function createBounceArrow(color = '#ffd23f', scale = 1.35) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ color });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.65, 4), m);
+  cone.rotation.x = Math.PI;
+  cone.position.y = 0.2;
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.5, 0.2), m);
+  stem.position.y = 0.7;
+  g.add(cone, stem);
+  g.scale.setScalar(scale);
+  return g;
 }
