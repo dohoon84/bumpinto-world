@@ -33,6 +33,8 @@ function marker() {
 
 export function createBroFsd({ scene, road, player, cam, mobile }) {
   const car = createSedan();
+  car.userData.perfNoInstance = true;
+  car.userData.perfNoCull = true;
   const lx = 12.69, lz = -38.77; // 연결 도로 우측 차선
   car.position.set(O.x + lx, 0.02, O.z + lz);
   car.rotation.y = 0.4928;

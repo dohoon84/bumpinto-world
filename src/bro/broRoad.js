@@ -86,6 +86,8 @@ export function createBroRoad({ scene }) {
   const total = cum[cum.length - 1];
   const root = new THREE.Group();
   root.name = 'bro-road';
+  root.userData.perfNoInstance = true;
+  root.userData.perfNoCull = true;
   scene.add(root);
   const owned = [];
   const chunks = [];
