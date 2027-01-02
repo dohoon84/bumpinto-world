@@ -90,7 +90,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   const car = createSedan();
   const lx = -1.6, lz = -54;
   car.position.set(O.x + lx, 0.02, O.z + lz);
-  car.rotation.y = Math.PI;
+  car.rotation.y = 0.5;
   scene.add(car);
   const mark = marker();
   scene.add(mark);
@@ -114,7 +114,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   let interior = false;
   let t = 0;
   let done = false;
-  const state = { x: car.position.x, z: car.position.z, h: Math.PI };
+  const state = { x: car.position.x, z: car.position.z, h: 0.5 };
 
   function near() {
     return Math.hypot(player.position.x - state.x, player.position.z - state.z) < 4.6;
