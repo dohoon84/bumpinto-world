@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { BRO_ORIGIN as O } from './broZone.js';
 import { createSportsCar, createMotorcycle } from './broModels.js';
+import { createDrivePedals } from './broPedals.js';
+import { stepVehicle, followCamera } from './broDrivePhysics.js';
 export { createSportsCar, createMotorcycle };
 
 export function broDriveEnabled(search = typeof location !== 'undefined' ? location.search : '') {
@@ -66,25 +68,8 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
   document.body.appendChild(hud);
 
   const keys = new Set();
-  const pedal = { gas: false, brake: false };
-  const pedals = document.createElement('div');
-  pedals.id = 'bro-drive-pedals';
-  pedals.style.cssText = 'position:fixed;right:14px;bottom:150px;display:none;z-index:48;gap:10px;flex-direction:column;';
-  for (const [k, label, bg] of [['gas', '가속', '#3ecf6a'], ['brake', '브레이크', '#ff6b5a']]) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.pedal = k;
-    b.textContent = label;
-    b.style.cssText = 'width:86px;height:64px;border:0;border-radius:16px;font:900 16px system-ui;color:#fff;background:' + bg + ';touch-action:none;';
-    const on = (e) => { e.preventDefault(); e.stopPropagation(); pedal[k] = true; };
-    const off = (e) => { e.preventDefault(); pedal[k] = false; };
-    b.addEventListener('pointerdown', on);
-    b.addEventListener('pointerup', off);
-    b.addEventListener('pointercancel', off);
-    b.addEventListener('pointerleave', off);
-    pedals.appendChild(b);
-  }
-  document.body.appendChild(pedals);
+  const pedals = createDrivePedals('bro-drive-pedals');
+  const pedal = pedals.state;
   let driving = null;
   let near = null;
   let t = 0;
@@ -116,8 +101,7 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
     const s = Math.sin(v.h), c = Math.cos(v.h);
     player.position.set(v.x + c * 2.2, 0.12, v.z - s * 2.2);
     hud.style.display = 'none';
-    pedals.style.display = 'none';
-    pedal.gas = pedal.brake = false;
+    pedals.show(false);
   }
   function toggle() {
     if (driving) { exit(); return true; }
@@ -167,25 +151,14 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
       if (keys.has('KeyD') || keys.has('ArrowRight')) steerIn = -1;
       if (pedal.gas) throttle = 1;
       if (pedal.brake) throttle = -1;
-      pedals.style.display = mobile ? 'flex' : 'none';
-      const maxV = driving.kind === 'bike' ? 32 : 38;
-      if (throttle > 0) driving.v += 8 * dt;
-      else if (throttle < 0) driving.v -= 12 * dt;
-      else driving.v *= Math.max(0, 1 - 0.6 * dt);
-      driving.v = Math.max(-6, Math.min(maxV, driving.v));
-      const steer = steerIn * 0.55;
-      driving.h += steer * dt * Math.max(-1.6, Math.min(1.6, driving.v * 0.12));
-      driving.x += Math.sin(driving.h) * driving.v * dt;
-      driving.z += Math.cos(driving.h) * driving.v * dt;
+      pedals.show(mobile);
+      stepVehicle(driving, dt, throttle, steerIn, { maxV: driving.kind === 'bike' ? 32 : 38, wb: driving.kind === 'bike' ? 1.56 : 2.76 });
       driving.mesh.position.set(driving.x, 0.02, driving.z);
       driving.mesh.rotation.y = driving.h;
       for (const w of driving.mesh.userData.wheels || []) w.rotation.x += driving.v * dt / 0.34;
       player.position.set(driving.x, 0.4, driving.z);
       player.rotation.y = driving.h;
-      if (cam.mode === 'follow') {
-        const want = driving.h + Math.PI;
-        cam.yaw += Math.atan2(Math.sin(want - cam.yaw), Math.cos(want - cam.yaw)) * Math.min(1, dt * 2.5);
-      }
+      followCamera(cam, driving.h, driving.v, dt);
       hud.textContent = Math.round(Math.abs(driving.v) * 3.6) + ' km/h';
       if (!arrived && Math.hypot(driving.x - end.x, driving.z - end.z) < 18) {
         arrived = true;
