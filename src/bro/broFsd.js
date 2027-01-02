@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { BRO_ORIGIN as O } from './broZone.js';
 import { BRO_SPEED_LIMITS } from './broRoute.js';
 import { createSedan } from './broModels.js';
+import { createDrivePedals } from './broPedals.js';
+import { stepVehicle, followCamera } from './broDrivePhysics.js';
 export { createSedan };
 
 export function broFsdEnabled(search = typeof location !== 'undefined' ? location.search : '') {
@@ -49,6 +51,14 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   hud.style.cssText = 'position:fixed;left:12px;bottom:150px;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:10px 12px;border-radius:14px;font:700 13px system-ui;min-width:168px;';
   hud.innerHTML = '<div style="font-weight:900;margin-bottom:4px">FSD 자율주행 (Self-Driving)</div><canvas width="150" height="90" style="display:block;background:#102033;border-radius:8px"></canvas><div class="spd" style="font-size:26px;font-weight:900;margin-top:4px">0 km/h</div><div class="lim" style="display:inline-block;background:#fff;color:#111;border:3px solid #c00;border-radius:6px;padding:2px 8px;font-weight:900"></div><div class="rem"></div><div class="eta"></div><div style="margin-top:6px;display:flex;gap:6px;pointer-events:auto"><button type="button" data-fsd="view">시점</button><button type="button" data-fsd="mode">직접 운전</button><button type="button" data-fsd="exit">내리기</button></div>';
   document.body.appendChild(hud);
+  const cabinView = document.createElement('div');
+  cabinView.id = 'bro-fsd-cabin';
+  cabinView.style.cssText = 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);display:none;z-index:47;background:#0c0e12ee;border:6px solid #1b1e24;border-radius:18px;padding:8px;pointer-events:none;';
+  cabinView.innerHTML = '<div style="color:#9fb3c8;font:700 11px system-ui;margin-bottom:4px;text-align:center">실내 시점 · 센터 터치스크린</div>';
+  const cabinCanvas = document.createElement('canvas'); cabinCanvas.width = 256; cabinCanvas.height = 160;
+  cabinCanvas.style.cssText = 'display:block;width:320px;height:200px;border-radius:8px;';
+  cabinView.appendChild(cabinCanvas);
+  document.body.appendChild(cabinView);
   const canvas = hud.querySelector('canvas');
   const ctx2 = canvas.getContext('2d');
 
@@ -61,26 +71,10 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   let etaCache = -1, etaClock = 0;
   let manual = false;
   let mh = 0.5;
+  const manualState = { v: 0, steer: 0, h: 0.5, x: 0, z: 0 };
   const keys = new Set();
-  const pedal = { gas: false, brake: false };
-  const pedals = document.createElement('div');
-  pedals.id = 'bro-fsd-pedals';
-  pedals.style.cssText = 'position:fixed;right:14px;bottom:150px;display:none;z-index:48;gap:10px;flex-direction:column;';
-  if (mobile) {
-    for (const [k, label, bg] of [['gas', '가속', '#3ecf6a'], ['brake', '브레이크', '#ff6b5a']]) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = label;
-      b.style.cssText = 'width:86px;height:64px;border:0;border-radius:16px;font:900 16px system-ui;color:#fff;background:' + bg + ';touch-action:none;';
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); pedal[k] = true; });
-      const off = (e) => { e.preventDefault(); pedal[k] = false; };
-      b.addEventListener('pointerup', off);
-      b.addEventListener('pointercancel', off);
-      b.addEventListener('pointerleave', off);
-      pedals.appendChild(b);
-    }
-    document.body.appendChild(pedals);
-  }
+  const pedals = createDrivePedals('bro-fsd-pedals');
+  const pedal = pedals.state;
   addEventListener('keydown', (e) => keys.add(e.code));
   addEventListener('keyup', (e) => keys.delete(e.code));
   const modeBtn = hud.querySelector('[data-fsd=mode]');
@@ -131,8 +125,8 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     player.visible = true;
     player.position.set(state.x + Math.cos(state.h) * 2.4, 0.12, state.z - Math.sin(state.h) * 2.4);
     hud.style.display = 'none';
-    pedals.style.display = 'none';
-    pedal.gas = pedal.brake = false;
+    cabinView.style.display = 'none';
+    pedals.show(false);
     cam.dist = 7;
     cam.pitch = 0.18;
   }
@@ -218,18 +212,14 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
         if (keys.has('KeyS') || keys.has('ArrowDown') || pedal.brake) throttle = -1;
         if (keys.has('KeyA') || keys.has('ArrowLeft')) steerIn = 1;
         if (keys.has('KeyD') || keys.has('ArrowRight')) steerIn = -1;
-        if (throttle > 0) v += 8 * dt;
-        else if (throttle < 0) v -= 12 * dt;
-        else v *= Math.max(0, 1 - 0.6 * dt);
-        v = Math.max(-6, Math.min(38, v));
-        mh += steerIn * 0.55 * dt * Math.max(-1.6, Math.min(1.6, v * 0.12));
-        state.x += Math.sin(mh) * v * dt;
-        state.z += Math.cos(mh) * v * dt;
+        manualState.v = v; manualState.steer = manualState.steer || 0; manualState.h = mh; manualState.x = state.x; manualState.z = state.z;
+        stepVehicle(manualState, dt, throttle, steerIn, { maxV: 38, wb: 2.84 });
+        v = manualState.v; mh = manualState.h; state.x = manualState.x; state.z = manualState.z;
         state.h = mh;
         s = projectS(state.x, state.z);
-        pedals.style.display = mobile ? 'flex' : 'none';
+        pedals.show(mobile);
       } else {
-        pedals.style.display = 'none';
+        pedals.show(false);
       }
       const limitMph = limitAt(s);
       const remain = Math.max(0, road.total - s);
@@ -253,15 +243,18 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
       for (const w of car.userData.wheels) w.rotation.x += v * dt / 0.34;
       player.position.set(state.x, 0.45, state.z);
       player.rotation.y = state.h;
+      cabinView.style.display = interior ? 'block' : 'none';
       if (interior) {
+        const src = document.getElementById('bro-sedan-screen-src');
+        if (src) cabinCanvas.getContext('2d').drawImage(src, 0, 0);
         cam.mode = 'follow';
-        cam.dist = 0.6;
-        cam.pitch = 0.02;
-        cam.yaw = state.h;
-      } else if (cam.mode === 'follow') {
+        // 실내 시점: 뒤에서 내려다보는 대신 실내 화면을 HUD 옆에 크게 보여 준다
         cam.dist = 11;
-        const want = state.h + Math.PI;
-        cam.yaw += Math.atan2(Math.sin(want - cam.yaw), Math.cos(want - cam.yaw)) * Math.min(1, dt * 3);
+        cam.pitch = 0.24;
+        followCamera(cam, state.h, v, dt);
+      } else {
+        cam.dist = 11;
+        followCamera(cam, state.h, v, dt);
       }
       etaClock -= dt;
       if (etaClock <= 0 || etaCache < 0) { etaCache = simulateEta(s, v); etaClock = 1; }
