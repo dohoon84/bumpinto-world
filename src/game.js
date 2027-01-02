@@ -88,6 +88,7 @@ import { mountTravel } from './corridor/travel.js'; // [corridor]
 import { createDepartureHost, airportFlight, pendingAirportFlight } from './corridor/landmarks/incheonPass.js'; // [incheon-dep]
 import { broEnabled, BRO_BOUNDS, createBroZone } from './bro/broZone.js'; // [bro]
 import { createBroFlow } from './bro/broFlow.js'; // [bro]
+import { createBroRoad } from './bro/broRoad.js'; // [bro-road]
 let broFlow = null; let broZone = null; let broRecover = null; let broBlockedInstalled = false; let broLeft = false;
 import { mountPerfHud } from './corridor/perfHud.js'; // [corridor]
 import { mountAttribution } from './attribution.js'; // [attrib]
@@ -991,6 +992,11 @@ if (corridor) { world.liveBounds = world.bounds; world.bounds = corridor.bounds;
 if (region.id === 'starbase' && broEnabled() && world.bounds && Number.isFinite(world.bounds.x0)) {
   const b = world.bounds;
   world.bounds = { ...b, islands: [{ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }, { ...BRO_BOUNDS }] };
+}
+let broRoad = null; // [bro-road]
+if (region.id === 'starbase' && broEnabled()) {
+  broRoad = createBroRoad({ scene });
+  if (world.bounds) world.bounds = { ...world.bounds, corridors: [...(world.bounds.corridors || []), broRoad.corridor()] };
 }
 const statusEl = document.getElementById('presence-status');
 const presencePanel = document.getElementById('presence-panel');
@@ -2743,7 +2749,7 @@ if (region.id === 'starbase' && broEnabled()) {
       player: () => player,
       zone: broZone,
       resumeStage,
-      starbaseArrival: { x: 0, z: 0, y: 0 },
+      starbaseArrival: { x: 16, z: 36, y: 0 }, // [bro-road] STARBASE 표지 기둥(0,0)을 피한 도착 지점
       onLeave: () => {
         broLeft = true;
         try { sessionStorage.removeItem('bw.incheon.broInside'); } catch { /* noop */ }
@@ -3299,6 +3305,7 @@ function frameBody() {
   }
   broRecover?.(); // [bro]
   broFlow?.update(dt, joined); // [bro]
+  broRoad?.update(player.position.x, player.position.z); // [bro-road]
 
   // 카메라
   const P = player.position;

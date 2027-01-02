@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createTaxi, disposeTaxi } from '../entities/taxiModel.js';
 import { createParkedCar } from '../entities/roadsterModel.js';
 
-export const BRO_ORIGIN = { x: -2700, z: 40 };
+export const BRO_ORIGIN = { x: -24990, z: 9600 }; // 실제 BRO 터미널 부근 (스타베이스 로컬 좌표)
 export const BRO_BOUNDS = { x0: BRO_ORIGIN.x - 70, x1: BRO_ORIGIN.x + 70, z0: BRO_ORIGIN.z - 80, z1: BRO_ORIGIN.z + 55 };
 export const BRO_ARRIVAL = { x: BRO_ORIGIN.x, z: BRO_ORIGIN.z + 28, yaw: Math.PI };
 
