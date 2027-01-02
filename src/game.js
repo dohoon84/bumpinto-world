@@ -101,6 +101,7 @@ import { createStreetlights } from './world/streetlights.js'; // [streetlights]
 import { createPangyoStreetlights, pangyoLampsEnabled, PANGYO_LAMPS_FILE } from './corridor/pangyoStreetlights.js'; // [pangyo-streetlights]
 import { createMigeumStreetlights, migeumLampsEnabled, MIGEUM_LAMPS_FILE } from './corridor/migeumStreetlights.js'; // [migeum-lamps]
 import { mountRide } from './ride/index.js'; // [ride] 코리더 버스·택시 탑승
+import { mountAirportBus } from './ride/airportBus.js'; // [incheon-bus] 공항버스 5400 · 정자역 정류소 (?incheonbus=0 끔)
 import { mountGyeongbuSoon } from './world/gyeongbuSoon.js'; // [gyeongbu] 경부고속도로 서울 방면 '준비 중' 안내 (?gyeongbu=0 끔)
 import { mountSeoulToll } from './world/seoulToll.js'; // [gyeongbu-bus] 서울요금소
 import { mountCheonggyeTerrain } from './corridor/cheonggyeTerrain.js'; // [gyeongbu-bus] 청계산 지형
@@ -636,10 +637,11 @@ const taxiCount = !region.features?.taxis || params.get('taxis') === '0'
   : Math.max(0, Math.min(80, Number(params.get('taxis') || 24) || 24));
 const taxis = taxiCount ? new Taxis(scene, overlay, { drive: driveData, data, transit, world, count: taxiCount }) : null;
 // [jz-traffic] 정자 일반 차량 NPC(배달 오토바이·경차·승용차·포터·전기차 등). ?jzcars=0 끔(기존 그대로), ?jzcars=N 기본 대수
+let airportBus = null; // [incheon-bus] jzTraffic.extra 에서 읽을 수 있게 먼저 선언
 const jzTraffic = region.id === 'jeongja' && region.features?.taxis ? mountJzTraffic(scene, {
   params, drive: driveData, data, transit, world, taxis, hour: () => gameHour(), stops: deliveryStops(shopsData, data), watchEvening: watchEveningJz,
   peds: () => { const a = []; for (const n of npcs.list) if (n.active !== false && n.pos) a.push(n.pos); return a; },
-  extra: () => { const a = []; for (const t of corridor?.life?.traffic?.cars?.list || []) if (!t.parked && (t.hired || t.keep)) { const p = t.mesh.position, h = t.mesh.rotation.y; a.push({ x: p.x, z: p.z, hx: Math.sin(h), hz: Math.cos(h), hl: 2.35, hw: 0.9, v: t.v || 0, ext: true }); } return a; },
+  extra: () => { const a = []; for (const t of corridor?.life?.traffic?.cars?.list || []) if (!t.parked && (t.hired || t.keep)) { const p = t.mesh.position, h = t.mesh.rotation.y; a.push({ x: p.x, z: p.z, hx: Math.sin(h), hz: Math.cos(h), hl: 2.35, hw: 0.9, v: t.v || 0, ext: true }); } const ab = airportBus?.obstacle?.(); if (ab) a.push(ab); return a; },
 }) : null;
 const police = !region.features?.taxis || params.get('police') === '0'
   ? null
@@ -2558,12 +2560,37 @@ ride = corridor && params.get('ride') !== '0' ? mountRide({
   liveObstacles: (x, z, R) => {
     const out = [];
     for (const t of taxis?.list || []) { const q = t.mesh.position; if (Math.abs(q.x - x) > R || Math.abs(q.z - z) > R) continue; const [sx, sz, dx, dz] = taxis._sample(t, t.s); out.push({ x: sx, z: sz, dx, dz, t }); }
-    for (const b of transit?.source?.vehicles?.() || []) if (Math.abs(b.x - x) < R && Math.abs(b.z - z) < R) out.push({ x: b.x, z: b.z, dx: Math.sin(b.heading ?? 0), dz: Math.cos(b.heading ?? 0), bus: true });
+    for (const b of transit?.source?.vehicles?.() || []) if (Math.abs(b.x - x) < R && Math.abs(b.z - z) < R) out.push({ x: b.x, z: b.z, dx: Math.sin(b.heading ?? 0), dz: Math.cos(b.heading ?? 0), bus: true, dwell: b.state === 'dwell' });
     for (const o of jzTraffic?.obstacles(x, z, R) || []) out.push(o); // [jz-traffic]
     return out;
   },
 }) : null;
 if (ride) { ride.setOverlay(overlay); remotes.rideHook = (p, dt) => ride.remoteHook(p, dt); }
+// [incheon-bus] 공항버스 5400: 정자역 07051 정류소 ↔ 인천공항 T1. 기존 ride 의 active·탑승 가능·카메라를 감싸서 게임 쪽 분기는 그대로 둔다.
+airportBus = corridor && params.get('ride') !== '0' ? mountAirportBus({
+  scene, corridor, terrain, getPlayer: () => player, cam, ride, params,
+  // [incheon-bus] 앞차 따라가기: 정자 라이브 택시·버스·일반 차량 (택시가 쓰는 것과 같은 목록, 읽기만)
+  obstacles: (x, z, R) => {
+    const out = [];
+    for (const v of taxis?.list || []) { const q = v.mesh.position; if (Math.abs(q.x - x) > R || Math.abs(q.z - z) > R) continue; const [sx, sz, dx, dz] = taxis._sample(v, v.s); out.push({ x: sx, z: sz, dx, dz, t: v }); }
+    for (const b of transit?.source?.vehicles?.() || []) if (Math.abs(b.x - x) < R && Math.abs(b.z - z) < R) out.push({ x: b.x, z: b.z, dx: Math.sin(b.heading ?? 0), dz: Math.cos(b.heading ?? 0), bus: true });
+    for (const o of jzTraffic?.obstacles(x, z, R) || []) out.push(o);
+    return out;
+  },
+  prepare: () => { if (bikes.riding) dismountBike(); if (adminBike?.riding) adminBike.dismount(); dismountGiftRides(); standUpFromSeat(); wakeFromAfk(); myEmote = ''; myEmoteUntil = 0; renderEmoteBar(); },
+  canBoard: () => joined && !board.open && !trucks?.current,
+}) : null;
+if (airportBus) {
+  if (ride) {
+    // 원래 getter 를 먼저 꺼내 둔다(화살표로 감싸면 바꾼 뒤의 getter 를 다시 불러 재귀가 된다)
+    const dActive = Object.getOwnPropertyDescriptor(ride, 'active').get, dBoard = Object.getOwnPropertyDescriptor(ride, 'canBoardBus').get, rideCam = ride.camera;
+    Object.defineProperty(ride, 'active', { get: () => dActive.call(ride) || airportBus.active });
+    Object.defineProperty(ride, 'canBoardBus', { get: () => dBoard.call(ride) || airportBus.canBoard });
+    ride.camera = (c, dt) => (airportBus.active ? airportBus.camera(c, dt) : rideCam(c, dt));
+    const rideForce = ride.forceAlight;
+    ride.forceAlight = (...a) => { airportBus.forceAlight(); return rideForce.apply(ride, a); };
+  }
+}
 const perfHud = mountPerfHud({ renderer, corridor, params });
 const cameraApp = mountCamera({ // [camera]
   handset, renderer, scene, camera, cam, params, sms,
@@ -2813,6 +2840,7 @@ input.onKey = (e) => {
   if (e.code === 'KeyM') viewBtn.onclick();
   if (e.code === 'KeyH') document.getElementById('btn-home').onclick();
   if (e.code === 'Enter') { e.preventDefault(); chatInput.focus(); }
+  if (airportBus?.onKey(e)) return; // [incheon-bus] 5400 탑승·하차 벨·노선도 닫기·시점
   if (e.code === 'KeyE' && !e.repeat && !ride?.handleE()) {
     // [cityhall] 육교 엘리베이터: 근처면 상·하판 토글, 아니면 카카오바이크
     const el = corridor?.cityhall?.tryElevator?.(player.position.x, player.position.z, player.position.y);
@@ -3299,6 +3327,7 @@ function frameBody() {
   });
   donationBoards.update(dt, joined ? player.position : null);
   umbrellas.update(dt, joined ? player.position : null, player.rotation.y);
+  airportBus?.update(dt); // [incheon-bus]
   ride?.update(dt); // [ride] 내 버스·택시 위치/좌석, 다른 사람의 탑승(유령 차량) — remotes.update 전에
   remotes.update(dt);
   myBubble.tick();
@@ -3467,6 +3496,7 @@ requestAnimationFrame(frame);
 
 // 스크린샷/디버그용 훅
 window.__jj = {
+  airportBus: airportBus?.debug || null, // [incheon-bus] 테스트용
   get placeGuide() { return placeGuides?.get('namdaemun') || null; }, // [place-guide] 테스트·모바일 HUD
   placeGuides,
   createAvatar,

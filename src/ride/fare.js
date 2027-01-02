@@ -11,6 +11,8 @@ export const CURRENCY = 'KRW';
 // code -> { amount, mode, premium?, label }
 export const FARES = Object.freeze({
   'bus.base': { amount: 0, mode: 'bus', label: { ko: '버스 기본요금', en: 'Bus base fare' } },
+  // [incheon-bus] 공항버스 5400: 화면에는 실제 요금 11,200원을 보여 주고 청구는 0원
+  'bus.airport': { amount: 0, mode: 'bus', label: { ko: '공항버스 5400', en: 'Airport bus 5400' } },
   'taxi.drive': { amount: 0, mode: 'taxi', label: { ko: '택시 (일반 주행)', en: 'Taxi (normal drive)' } },
   'taxi.fast': { amount: 0, mode: 'taxi', label: { ko: '택시 (빨리감기)', en: 'Taxi (fast-forward)' } },
   // 즉시 도착: 추후 유료(프리미엄) 옵션. 지금은 0원이지만 별도 요금 코드로 결제 단계를 거친다.

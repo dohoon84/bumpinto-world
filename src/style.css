@@ -3373,8 +3373,8 @@ body.in-gate #corridor-stop-panel, body.in-lobby #corridor-stop-panel { display:
 #ride-hud button:hover { background: rgba(255,255,255,.22); }
 #ride-hud button.bell.on { background: #e8423b; color: #fff; } #ride-hud button.board { background: #ffcf4a; color: #1b1b1b; font-weight: 700; }
 #ride-hud .co { font-size: 11px; opacity: .8; }
-#ride-toast { position: fixed; left: 50%; top: 146px; transform: translateX(-50%); z-index: 30; background: rgba(18,24,34,.9); color: #fff; border-radius: 10px; padding: 7px 12px; font-size: 13px; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
-#ride-toast[hidden] { display: none; }
+:is(#ride-toast, #airport-bus-toast) { position: fixed; left: 50%; top: 146px; transform: translateX(-50%); z-index: 30; background: rgba(18,24,34,.9); color: #fff; border-radius: 10px; padding: 7px 12px; font-size: 13px; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+:is(#ride-toast, #airport-bus-toast)[hidden] { display: none; }
 #ride-taxi-panel { position: fixed; right: 14px; top: 96px; width: 300px; max-height: calc(100vh - 330px); display: flex; flex-direction: column; overflow: hidden; z-index: 31; background: rgba(18,24,34,.92); color: #eef; border-radius: 12px; padding: 10px 12px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
 #ride-taxi-panel[hidden] { display: none; }
 #ride-taxi-panel .hd { font-size: 14px; font-weight: 700; margin-bottom: 8px; } #ride-taxi-panel .hd small { font-weight: 400; opacity: .6; font-size: 11px; margin-left: 4px; }
@@ -3388,14 +3388,14 @@ body.in-gate #corridor-stop-panel, body.in-lobby #corridor-stop-panel { display:
 #ride-taxi-panel .go .premium { background: linear-gradient(90deg, #b48cff, #ffcf4a); }
 #ride-taxi-panel .ft { margin-top: 8px; } #ride-taxi-panel .ft button { background: rgba(255,255,255,.14); color: #eef; font-weight: 400; }
 /* [taxi-intercity] 택시 장거리 이동 화면(창밖 풍경이 지나가는 연출 · CSS 만, 새 그림 파일 없음) */
-#ride-trip { position: fixed; inset: 0; z-index: 34; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; pointer-events: auto; opacity: 0; transition: opacity .4s ease; overflow: hidden; color: #eef; }
-#ride-trip[hidden] { display: none; }
-#ride-trip.on { opacity: 1; } #ride-trip.off { opacity: 0; }
-#ride-trip .scene { position: absolute; inset: 0; overflow: hidden; background: #1a2740; }
-#ride-trip .sky { position: absolute; inset: 0; background: linear-gradient(180deg, #24406b 0%, #4f78ad 38%, #f0b46a 70%, #f6d29a 78%); }
-#ride-trip .sun { position: absolute; left: 68%; top: 42%; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(255,236,170,.95) 0 40%, rgba(255,207,74,.35) 55%, transparent 70%); }
-#ride-trip .lay { position: absolute; left: -100%; width: 200%; animation: trip-scroll linear infinite; will-change: transform; }
-#ride-trip .far { bottom: 30%; height: 34%; animation-duration: 14s; opacity: .85;
+:is(#ride-trip, .ride-trip) { position: fixed; inset: 0; z-index: 34; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; pointer-events: auto; opacity: 0; transition: opacity .4s ease; overflow: hidden; color: #eef; }
+:is(#ride-trip, .ride-trip)[hidden] { display: none; }
+:is(#ride-trip, .ride-trip).on { opacity: 1; } :is(#ride-trip, .ride-trip).off { opacity: 0; }
+:is(#ride-trip, .ride-trip) .scene { position: absolute; inset: 0; overflow: hidden; background: #1a2740; }
+:is(#ride-trip, .ride-trip) .sky { position: absolute; inset: 0; background: linear-gradient(180deg, #24406b 0%, #4f78ad 38%, #f0b46a 70%, #f6d29a 78%); }
+:is(#ride-trip, .ride-trip) .sun { position: absolute; left: 68%; top: 42%; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(255,236,170,.95) 0 40%, rgba(255,207,74,.35) 55%, transparent 70%); }
+:is(#ride-trip, .ride-trip) .lay { position: absolute; left: -100%; width: 200%; animation: trip-scroll linear infinite; will-change: transform; }
+:is(#ride-trip, .ride-trip) .far { bottom: 30%; height: 34%; animation-duration: 14s; opacity: .85;
   background:
     linear-gradient(90deg, #34507a 0 46px, transparent 46px) 0 100% / 360px 62% repeat-x,
     linear-gradient(90deg, transparent 52px, #2d4770 52px 98px, transparent 98px) 0 100% / 360px 88% repeat-x,
@@ -3403,44 +3403,44 @@ body.in-gate #corridor-stop-panel, body.in-lobby #corridor-stop-panel { display:
     linear-gradient(90deg, transparent 170px, #2b4369 170px 236px, transparent 236px) 0 100% / 360px 74% repeat-x,
     linear-gradient(90deg, transparent 250px, #375381 250px 300px, transparent 300px) 0 100% / 360px 100% repeat-x,
     linear-gradient(90deg, transparent 308px, #304b75 308px 352px, transparent 352px) 0 100% / 360px 56% repeat-x; }
-#ride-trip .near { bottom: 22%; height: 30%; animation-duration: 6s;
+:is(#ride-trip, .ride-trip) .near { bottom: 22%; height: 30%; animation-duration: 6s;
   background:
     linear-gradient(90deg, transparent 12px, rgba(255,214,120,.5) 12px 16px, transparent 16px 28px, rgba(255,214,120,.35) 28px 32px, transparent 32px 44px, rgba(255,214,120,.5) 44px 48px, transparent 48px) 0 100% / 300px 70% repeat-x,
     linear-gradient(90deg, #1d2d48 0 70px, transparent 70px) 0 100% / 300px 80% repeat-x,
     linear-gradient(90deg, transparent 96px, #22355a 96px 150px, transparent 150px) 0 100% / 300px 58% repeat-x,
     linear-gradient(90deg, transparent 170px, #1b2a44 170px 260px, transparent 260px) 0 100% / 300px 100% repeat-x; }
-#ride-trip .lamps { bottom: 22%; height: 26%; animation-duration: 1.6s;
+:is(#ride-trip, .ride-trip) .lamps { bottom: 22%; height: 26%; animation-duration: 1.6s;
   background:
     radial-gradient(circle at 50% 6px, #ffe9a8 0 4px, rgba(255,207,74,.35) 5px 10px, transparent 11px) 0 0 / 240px 100% repeat-x,
     linear-gradient(90deg, transparent 118px, #556179 118px 122px, transparent 122px) 0 0 / 240px 100% repeat-x; }
-#ride-trip .road { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: linear-gradient(180deg, #8a93a3 0 5px, #3a3f49 5px 100%); }
-#ride-trip .dash { top: 55%; height: 6px; animation-duration: .9s; background: linear-gradient(90deg, #ffcf4a 0 60px, transparent 60px) 0 0 / 120px 100% repeat-x; }
-#ride-trip .cab { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-size: 96px; line-height: 1; animation: trip-bob .35s ease-in-out infinite alternate; filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)); }
-#ride-trip .cab .wind { position: absolute; left: 92%; top: 30%; width: 120px; height: 40%; background: repeating-linear-gradient(180deg, rgba(255,255,255,.55) 0 2px, transparent 2px 11px); animation: trip-wind .45s linear infinite; }
+:is(#ride-trip, .ride-trip) .road { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: linear-gradient(180deg, #8a93a3 0 5px, #3a3f49 5px 100%); }
+:is(#ride-trip, .ride-trip) .dash { top: 55%; height: 6px; animation-duration: .9s; background: linear-gradient(90deg, #ffcf4a 0 60px, transparent 60px) 0 0 / 120px 100% repeat-x; }
+:is(#ride-trip, .ride-trip) .cab { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-size: 96px; line-height: 1; animation: trip-bob .35s ease-in-out infinite alternate; filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)); }
+:is(#ride-trip, .ride-trip) .cab .wind { position: absolute; left: 92%; top: 30%; width: 120px; height: 40%; background: repeating-linear-gradient(180deg, rgba(255,255,255,.55) 0 2px, transparent 2px 11px); animation: trip-wind .45s linear infinite; }
 @keyframes trip-scroll { from { transform: translateX(0); } to { transform: translateX(50%); } }
 @keyframes trip-bob { from { transform: translateX(-50%) translateY(0); } to { transform: translateX(-50%) translateY(-3px); } }
 @keyframes trip-wind { from { opacity: .9; transform: translateX(0); } to { opacity: 0; transform: translateX(40px); } }
-#ride-trip .card { position: relative; margin-top: 74px; width: min(560px, 92vw); background: rgba(18,24,34,.92); border-radius: 12px; padding: 12px 14px; box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: 13px; }
-#ride-trip .hd { display: flex; align-items: center; gap: 8px; font-size: 16px; } #ride-trip .hd b { font-weight: 700; }
-#ride-trip .hd .chip { display: inline-block; font-weight: 700; font-size: 12px; color: #111; background: #f6c700; border-radius: 5px; padding: 2px 6px; } #ride-trip .hd .chip i { font-style: normal; }
-#ride-trip .route { margin: 4px 0 8px; opacity: .75; font-size: 12px; } #ride-trip .route .arr { margin: 0 6px; color: #ffcf4a; }
-#ride-trip .bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); margin: 6px 12px 10px 4px; }
-#ride-trip .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px; background: #ffcf4a; }
-#ride-trip .bar em { position: absolute; top: 50%; left: 0; transform: translate(-50%, -55%) scaleX(-1); font-style: normal; font-size: 18px; }
-#ride-trip .stats { display: flex; align-items: flex-end; gap: 16px; }
-#ride-trip .stats small { display: block; opacity: .6; font-size: 11px; } #ride-trip .stats b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-#ride-trip .stats .meter { color: #ffcf4a; }
-#ride-trip .stats .free { margin-left: auto; align-self: center; background: rgba(255,207,74,.16); border: 1px solid #ffcf4a; color: #ffcf4a; border-radius: 8px; padding: 4px 8px; font-weight: 700; font-size: 12px; }
-#ride-trip .wps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; } #ride-trip .wps:empty { display: none; }
-#ride-trip .wp { border-radius: 8px; padding: 3px 8px; background: rgba(255,255,255,.07); border: 1px solid transparent; font-size: 11.5px; transition: opacity .3s, border-color .3s; }
-#ride-trip .wp.past { opacity: .4; } #ride-trip .wp.next { border-color: #ffcf4a; background: rgba(255,207,74,.16); }
+:is(#ride-trip, .ride-trip) .card { position: relative; margin-top: 74px; width: min(560px, 92vw); background: rgba(18,24,34,.92); border-radius: 12px; padding: 12px 14px; box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: 13px; }
+:is(#ride-trip, .ride-trip) .hd { display: flex; align-items: center; gap: 8px; font-size: 16px; } :is(#ride-trip, .ride-trip) .hd b { font-weight: 700; }
+:is(#ride-trip, .ride-trip) .hd .chip { display: inline-block; font-weight: 700; font-size: 12px; color: #111; background: #f6c700; border-radius: 5px; padding: 2px 6px; } :is(#ride-trip, .ride-trip) .hd .chip i { font-style: normal; }
+:is(#ride-trip, .ride-trip) .route { margin: 4px 0 8px; opacity: .75; font-size: 12px; } :is(#ride-trip, .ride-trip) .route .arr { margin: 0 6px; color: #ffcf4a; }
+:is(#ride-trip, .ride-trip) .bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); margin: 6px 12px 10px 4px; }
+:is(#ride-trip, .ride-trip) .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px; background: #ffcf4a; }
+:is(#ride-trip, .ride-trip) .bar em { position: absolute; top: 50%; left: 0; transform: translate(-50%, -55%) scaleX(-1); font-style: normal; font-size: 18px; }
+:is(#ride-trip, .ride-trip) .stats { display: flex; align-items: flex-end; gap: 16px; }
+:is(#ride-trip, .ride-trip) .stats small { display: block; opacity: .6; font-size: 11px; } :is(#ride-trip, .ride-trip) .stats b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+:is(#ride-trip, .ride-trip) .stats .meter { color: #ffcf4a; }
+:is(#ride-trip, .ride-trip) .stats .free { margin-left: auto; align-self: center; background: rgba(255,207,74,.16); border: 1px solid #ffcf4a; color: #ffcf4a; border-radius: 8px; padding: 4px 8px; font-weight: 700; font-size: 12px; }
+:is(#ride-trip, .ride-trip) .wps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; } :is(#ride-trip, .ride-trip) .wps:empty { display: none; }
+:is(#ride-trip, .ride-trip) .wp { border-radius: 8px; padding: 3px 8px; background: rgba(255,255,255,.07); border: 1px solid transparent; font-size: 11.5px; transition: opacity .3s, border-color .3s; }
+:is(#ride-trip, .ride-trip) .wp.past { opacity: .4; } :is(#ride-trip, .ride-trip) .wp.next { border-color: #ffcf4a; background: rgba(255,207,74,.16); }
 @media (max-height: 480px) {
-  #ride-trip .card { margin-top: 8px; padding: 8px 12px; width: min(620px, 80vw); font-size: 12px; }
-  #ride-trip .hd { font-size: 14px; } #ride-trip .route { margin: 2px 0 4px; } #ride-trip .bar { margin: 4px 12px 6px 4px; }
-  #ride-trip .stats b { font-size: 16px; } #ride-trip .wps { margin-top: 6px; } #ride-trip .wp { font-size: 10.5px; padding: 2px 7px; }
-  #ride-trip .cab { font-size: 64px; bottom: 10%; } #ride-trip .sun { width: 80px; height: 80px; top: 48%; }
+  :is(#ride-trip, .ride-trip) .card { margin-top: 8px; padding: 8px 12px; width: min(620px, 80vw); font-size: 12px; }
+  :is(#ride-trip, .ride-trip) .hd { font-size: 14px; } :is(#ride-trip, .ride-trip) .route { margin: 2px 0 4px; } :is(#ride-trip, .ride-trip) .bar { margin: 4px 12px 6px 4px; }
+  :is(#ride-trip, .ride-trip) .stats b { font-size: 16px; } :is(#ride-trip, .ride-trip) .wps { margin-top: 6px; } :is(#ride-trip, .ride-trip) .wp { font-size: 10.5px; padding: 2px 7px; }
+  :is(#ride-trip, .ride-trip) .cab { font-size: 64px; bottom: 10%; } :is(#ride-trip, .ride-trip) .sun { width: 80px; height: 80px; top: 48%; }
 }
-body.in-gate #ride-hud, body.in-gate #ride-toast, body.in-gate #ride-taxi-panel, body.in-lobby #ride-hud, body.in-lobby #ride-toast, body.in-lobby #ride-taxi-panel { display: none !important; }
+body.in-gate #ride-hud, body.in-gate :is(#ride-toast, #airport-bus-toast), body.in-gate #ride-taxi-panel, body.in-lobby #ride-hud, body.in-lobby :is(#ride-toast, #airport-bus-toast), body.in-lobby #ride-taxi-panel { display: none !important; }
 #handset .glyph.xapp { display: flex; align-items: center; justify-content: center; font-size: 26px; font-style: normal; }
 #handset .glyph.wallet { background: linear-gradient(135deg, #1f5fbf, #34c3c7); } #handset .glyph.taxi { background: #f6c700; }
 #handset .tcard { border-radius: 14px; padding: 12px 14px; color: #fff; background: linear-gradient(135deg, #1f5fbf, #34c3c7); box-shadow: 0 6px 14px rgba(20,40,60,.2); position: relative; margin: 4px 0 8px; }
@@ -3460,39 +3460,39 @@ body.in-gate #ride-hud, body.in-gate #ride-toast, body.in-gate #ride-taxi-panel,
 #handset .taxi-trip .km { margin-top: 8px; font-size: 13px; } #handset .taxi-trip .km b { font-size: 28px; font-weight: 800; letter-spacing: -.5px; } #handset .taxi-trip .km small { opacity: .7; }
 #handset .taxi-trip .sp { font-size: 11px; opacity: .7; margin-top: 2px; }
 #handset .ride-app-btn.stop { background: #e8423b; color: #fff; } #handset .ride-app-btn[disabled] { opacity: .55; cursor: default; }
-#ride-caption { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 30; max-width: min(720px, 92vw); background: rgba(10,14,22,.86); color: #fff; border-radius: 10px; padding: 9px 16px; font-size: 16px; font-weight: 600; line-height: 1.4; text-align: center; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
-#ride-caption[hidden] { display: none; } #ride-caption .ic { margin-right: 6px; }
-#ride-bus-card { position: fixed; left: 12px; bottom: 62px; z-index: 29; display: flex; align-items: center; gap: 10px; width: 270px; box-sizing: border-box; background: rgba(18,24,34,.9); color: #eef; border-radius: 12px; padding: 9px 11px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
-#ride-bus-card[hidden] { display: none; }
-#ride-bus-card .num { border: 0; border-radius: 7px; min-width: 54px; padding: 7px 8px; font: inherit; font-size: 17px; font-weight: 800; color: #fff; cursor: pointer; box-shadow: inset 0 -2px 0 rgba(0,0,0,.2); }
-#ride-bus-card .num:hover { filter: brightness(1.15); }
-#ride-bus-card .tx { flex: 1; min-width: 0; } #ride-bus-card .tx b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ride-bus-card .tx small { display: block; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#ride-bus-card .mp { border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 11px; background: rgba(255,255,255,.12); color: #eef; cursor: pointer; white-space: nowrap; }
+:is(#ride-caption, #airport-bus-caption) { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 30; max-width: min(720px, 92vw); background: rgba(10,14,22,.86); color: #fff; border-radius: 10px; padding: 9px 16px; font-size: 16px; font-weight: 600; line-height: 1.4; text-align: center; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+:is(#ride-caption, #airport-bus-caption)[hidden] { display: none; } :is(#ride-caption, #airport-bus-caption) .ic { margin-right: 6px; }
+:is(#ride-bus-card, #airport-bus-card) { position: fixed; left: 12px; bottom: 62px; z-index: 29; display: flex; align-items: center; gap: 10px; width: 270px; box-sizing: border-box; background: rgba(18,24,34,.9); color: #eef; border-radius: 12px; padding: 9px 11px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+:is(#ride-bus-card, #airport-bus-card)[hidden] { display: none; }
+:is(#ride-bus-card, #airport-bus-card) .num { border: 0; border-radius: 7px; min-width: 54px; padding: 7px 8px; font: inherit; font-size: 17px; font-weight: 800; color: #fff; cursor: pointer; box-shadow: inset 0 -2px 0 rgba(0,0,0,.2); }
+:is(#ride-bus-card, #airport-bus-card) .num:hover { filter: brightness(1.15); }
+:is(#ride-bus-card, #airport-bus-card) .tx { flex: 1; min-width: 0; } :is(#ride-bus-card, #airport-bus-card) .tx b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } :is(#ride-bus-card, #airport-bus-card) .tx small { display: block; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#ride-bus-card, #airport-bus-card) .mp { border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 11px; background: rgba(255,255,255,.12); color: #eef; cursor: pointer; white-space: nowrap; }
 body.ride-bus #corridor-stop-panel { display: none !important; }
-#ride-route-map { position: fixed; inset: 0; z-index: 40; background: rgba(5,8,14,.45); display: flex; align-items: center; justify-content: center; }
-#ride-route-map[hidden] { display: none; }
-#ride-route-map .box { width: min(420px, 92vw); max-height: min(640px, calc(100vh - 80px)); display: flex; flex-direction: column; background: #f7f8fb; color: #182030; border-radius: 16px; box-shadow: 0 16px 40px rgba(0,0,0,.4); overflow: hidden; }
-#ride-route-map .hd { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #fff; border-bottom: 1px solid #e3e6ee; }
-#ride-route-map .hd .chip { color: #fff; font-weight: 800; border-radius: 7px; padding: 5px 9px; font-size: 16px; }
-#ride-route-map .hd .tt { flex: 1; min-width: 0; } #ride-route-map .hd .tt b { display: block; font-size: 15px; } #ride-route-map .hd .tt small { display: block; font-size: 11px; color: #5b6578; }
-#ride-route-map .hd .x { border: 0; background: #eef0f5; border-radius: 50%; width: 30px; height: 30px; font-size: 15px; cursor: pointer; }
-#ride-route-map .geo { display: block; width: 100%; height: 120px; background: #eef1f6; }
-#ride-route-map .geo path { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; opacity: .85; }
-#ride-route-map .geo circle { fill: #fff; stroke: #182030; stroke-width: 1.2; } #ride-route-map .geo circle.past { opacity: .35; } #ride-route-map .geo circle.next { fill: #ffcf4a; stroke: #e8423b; stroke-width: 1.6; }
-#ride-route-map .geo .me { font-size: 13px; text-anchor: middle; }
-#ride-route-map .line { list-style: none; margin: 0; padding: 10px 14px 10px 18px; overflow: auto; flex: 1; position: relative; }
-#ride-route-map .line li { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 0 6px 4px; font-size: 13px; }
-#ride-route-map .line li::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; width: 4px; background: var(--c); }
-#ride-route-map .line li.first::before { top: 50%; } #ride-route-map .line li.last::before { bottom: 50%; }
-#ride-route-map .line li .dot { position: relative; z-index: 1; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--c); flex: none; }
-#ride-route-map .line li.past { opacity: .38; } #ride-route-map .line li.past::before { background: #9aa3b5; }
-#ride-route-map .line li.next { font-weight: 800; } #ride-route-map .line li.next .dot { background: #ffcf4a; border-color: #e8423b; width: 14px; height: 14px; margin-left: -1px; }
-#ride-route-map .line li.here { font-weight: 800; } #ride-route-map .line li.here .dot { background: var(--c); }
-#ride-route-map .line li em { font-style: normal; font-size: 10.5px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #ffcf4a; color: #1b1b1b; }
-#ride-route-map .line li em.h { background: var(--c); color: #fff; } #ride-route-map .line li em.t { background: #182030; color: #fff; }
-#ride-route-map .line li.bus { color: #e8423b; font-weight: 700; font-size: 12px; } #ride-route-map .line li.bus .dot { border: 0; background: transparent; width: 18px; height: 18px; font-size: 14px; display: flex; align-items: center; justify-content: center; margin-left: -3px; }
-#ride-route-map .ft { padding: 8px 14px; font-size: 11px; color: #5b6578; border-top: 1px solid #e3e6ee; background: #fff; }
-body.in-gate #ride-caption, body.in-gate #ride-bus-card, body.in-gate #ride-route-map, body.in-lobby #ride-caption, body.in-lobby #ride-bus-card, body.in-lobby #ride-route-map { display: none !important; }
+:is(#ride-route-map, #airport-bus-map) { position: fixed; inset: 0; z-index: 40; background: rgba(5,8,14,.45); display: flex; align-items: center; justify-content: center; }
+:is(#ride-route-map, #airport-bus-map)[hidden] { display: none; }
+:is(#ride-route-map, #airport-bus-map) .box { width: min(420px, 92vw); max-height: min(640px, calc(100vh - 80px)); display: flex; flex-direction: column; background: #f7f8fb; color: #182030; border-radius: 16px; box-shadow: 0 16px 40px rgba(0,0,0,.4); overflow: hidden; }
+:is(#ride-route-map, #airport-bus-map) .hd { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #fff; border-bottom: 1px solid #e3e6ee; }
+:is(#ride-route-map, #airport-bus-map) .hd .chip { color: #fff; font-weight: 800; border-radius: 7px; padding: 5px 9px; font-size: 16px; }
+:is(#ride-route-map, #airport-bus-map) .hd .tt { flex: 1; min-width: 0; } :is(#ride-route-map, #airport-bus-map) .hd .tt b { display: block; font-size: 15px; } :is(#ride-route-map, #airport-bus-map) .hd .tt small { display: block; font-size: 11px; color: #5b6578; }
+:is(#ride-route-map, #airport-bus-map) .hd .x { border: 0; background: #eef0f5; border-radius: 50%; width: 30px; height: 30px; font-size: 15px; cursor: pointer; }
+:is(#ride-route-map, #airport-bus-map) .geo { display: block; width: 100%; height: 120px; background: #eef1f6; }
+:is(#ride-route-map, #airport-bus-map) .geo path { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; opacity: .85; }
+:is(#ride-route-map, #airport-bus-map) .geo circle { fill: #fff; stroke: #182030; stroke-width: 1.2; } :is(#ride-route-map, #airport-bus-map) .geo circle.past { opacity: .35; } :is(#ride-route-map, #airport-bus-map) .geo circle.next { fill: #ffcf4a; stroke: #e8423b; stroke-width: 1.6; }
+:is(#ride-route-map, #airport-bus-map) .geo .me { font-size: 13px; text-anchor: middle; }
+:is(#ride-route-map, #airport-bus-map) .line { list-style: none; margin: 0; padding: 10px 14px 10px 18px; overflow: auto; flex: 1; position: relative; }
+:is(#ride-route-map, #airport-bus-map) .line li { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 0 6px 4px; font-size: 13px; }
+:is(#ride-route-map, #airport-bus-map) .line li::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; width: 4px; background: var(--c); }
+:is(#ride-route-map, #airport-bus-map) .line li.first::before { top: 50%; } :is(#ride-route-map, #airport-bus-map) .line li.last::before { bottom: 50%; }
+:is(#ride-route-map, #airport-bus-map) .line li .dot { position: relative; z-index: 1; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--c); flex: none; }
+:is(#ride-route-map, #airport-bus-map) .line li.past { opacity: .38; } :is(#ride-route-map, #airport-bus-map) .line li.past::before { background: #9aa3b5; }
+:is(#ride-route-map, #airport-bus-map) .line li.next { font-weight: 800; } :is(#ride-route-map, #airport-bus-map) .line li.next .dot { background: #ffcf4a; border-color: #e8423b; width: 14px; height: 14px; margin-left: -1px; }
+:is(#ride-route-map, #airport-bus-map) .line li.here { font-weight: 800; } :is(#ride-route-map, #airport-bus-map) .line li.here .dot { background: var(--c); }
+:is(#ride-route-map, #airport-bus-map) .line li em { font-style: normal; font-size: 10.5px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #ffcf4a; color: #1b1b1b; }
+:is(#ride-route-map, #airport-bus-map) .line li em.h { background: var(--c); color: #fff; } :is(#ride-route-map, #airport-bus-map) .line li em.t { background: #182030; color: #fff; }
+:is(#ride-route-map, #airport-bus-map) .line li.bus { color: #e8423b; font-weight: 700; font-size: 12px; } :is(#ride-route-map, #airport-bus-map) .line li.bus .dot { border: 0; background: transparent; width: 18px; height: 18px; font-size: 14px; display: flex; align-items: center; justify-content: center; margin-left: -3px; }
+:is(#ride-route-map, #airport-bus-map) .ft { padding: 8px 14px; font-size: 11px; color: #5b6578; border-top: 1px solid #e3e6ee; background: #fff; }
+body.in-gate :is(#ride-caption, #airport-bus-caption), body.in-gate :is(#ride-bus-card, #airport-bus-card), body.in-gate :is(#ride-route-map, #airport-bus-map), body.in-lobby :is(#ride-caption, #airport-bus-caption), body.in-lobby :is(#ride-bus-card, #airport-bus-card), body.in-lobby :is(#ride-route-map, #airport-bus-map) { display: none !important; }
 
 /* [bgm] 상단 가운데 배경음악 미니 플레이어 (Figma "BGM Player": 반투명 어두운 알약 + 블러, 위에서 24px)
    디자인 시안(높이 100)보다 위아래 여백을 줄여(≈70px) 아래쪽 탑승 HUD(#ride-hud) 자리를 비워 둔다 */
@@ -3528,7 +3528,7 @@ body.in-gate #ride-caption, body.in-gate #ride-bus-card, body.in-gate #ride-rout
 #bgm.is-muted .bgm-title { color: rgba(255, 255, 255, .6); }
 /* BGM 플레이어(위 24px, 높이 ≈70px)가 있을 때 탑승 HUD·토스트를 조금 내린다 */
 body.has-bgm #ride-hud { top: 104px; }
-body.has-bgm #ride-toast { top: 154px; }
+body.has-bgm :is(#ride-toast, #airport-bus-toast) { top: 154px; }
 /* [pangyo-npc] 판교 IT 직장인 라벨: 회사 이니셜 + 직무 (중립 슬레이트 — 브랜드 색 없음) */
 .tag.npc.pangyo-worker { background: rgba(52, 66, 86, .68); font-weight: 600; }
 /* 공지 이미지 칸: 테두리 위 legend 겹침·오른쪽 넘침·추가 버튼 높이 어긋남 정리 */
@@ -3543,3 +3543,6 @@ body.has-bgm #ride-toast { top: 154px; }
 /* [notice-image-crop] 공지 본문 이미지(포스터 등 세로 이미지)가 잘리지 않게: 잘라 채우기(cover) 대신 전체 보이기(contain) */
 #board-modal .board-detail-content .ni-inline img { height: auto; max-height: 560px; object-fit: contain; }
 #board-modal .ni-detail .ni-thumb img { object-fit: contain; }
+/* [incheon-bus] '이동 중' 화면의 검정 공항버스(5400) 그림. 택시 화면은 그대로 */
+#airport-bus-trip .cab .airport-bus-svg { display: block; filter: drop-shadow(0 8px 6px rgba(0,0,0,.35)); }
+@media (max-height: 480px) { #airport-bus-trip .cab .airport-bus-svg { width: 70px; height: 88px; } }
