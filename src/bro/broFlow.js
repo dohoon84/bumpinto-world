@@ -6,6 +6,7 @@ const CSS = `
 #bro-flow { position:fixed; inset:0; pointer-events:none; z-index:45; font-family:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo',sans-serif; color:#102447; }
 #bro-flow [hidden] { display:none !important; }
 body.in-bro #rs-btns, body.in-bro .m-ev-launch, body.in-bro .m-ev-row { display:none !important; }
+body.bro-driving #bro-flow .bro-steps { display:none !important; }
 #bro-flow .bro-steps { position:absolute; top:76px; left:50%; transform:translateX(-50%); display:flex; gap:4px; padding:6px; background:#0e2450ee; border-radius:999px; color:#d5e3fa; font-size:12px; font-weight:800; white-space:nowrap; }
 #bro-flow.bro-mobile .bro-steps { top:auto; bottom:168px; left:12px; transform:none; font-size:10px; padding:4px; }
 #bro-flow.bro-mobile .bro-steps span { padding:3px 6px; }

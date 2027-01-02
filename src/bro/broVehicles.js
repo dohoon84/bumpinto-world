@@ -81,6 +81,7 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
     cam.pitch = 0.22;
     cam.yaw = v.h + Math.PI;
     hud.style.display = 'block';
+    document.body.classList.add('bro-driving');
   }
   function exit() {
     if (!driving) return;
@@ -91,6 +92,7 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
     const s = Math.sin(v.h), c = Math.cos(v.h);
     player.position.set(v.x + c * 2.2, 0.12, v.z - s * 2.2);
     hud.style.display = 'none';
+    document.body.classList.remove('bro-driving');
     pedals.show(false);
   }
   function toggle() {

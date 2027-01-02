@@ -153,6 +153,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     setManual(false);
     player.visible = false;
     hud.style.display = mobile ? 'grid' : 'block';
+    document.body.classList.add('bro-driving');
     cam.dist = 11;
     cam.pitch = 0.24;
   }
@@ -166,6 +167,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     player.visible = true;
     player.position.set(state.x + Math.cos(state.h) * 2.4, 0.12, state.z - Math.sin(state.h) * 2.4);
     hud.style.display = 'none';
+    document.body.classList.remove('bro-driving');
     pedals.show(false);
     cam.dist = 7;
     cam.pitch = 0.18;

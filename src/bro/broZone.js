@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createTaxi, disposeTaxi } from '../entities/taxiModel.js';
 import { createParkedCar } from '../entities/roadsterModel.js';
+import { distanceToBroRoute } from './broRoad.js';
 
 // [bro-taxi] BRO 구역 전용 미국식 노란 택시. 공유 재질은 바꾸지 않고 이 인스턴스만 새 재질로 바꾼다.
 function makeUsTaxi(taxi) {
@@ -92,8 +93,13 @@ export function createBroZone({ scene }) {
     return mesh;
   };
 
-  // 남부 텍사스: 마른 풀밭, 주기장 콘크리트, 활주로
-  box(0, 0.01, -10, 1200, 0.02, 1200, '#b9a56a');
+  // 남부 텍사스: 마른 풀밭(분할 평면을 도로 아래로 내려 로그 깊이 오차로 아스팔트를 덮지 않게), 주기장 콘크리트, 활주로
+  const groundGeo = new THREE.PlaneGeometry(1200, 1200, 24, 24);
+  groundGeo.rotateX(-Math.PI / 2);
+  const groundMesh = new THREE.Mesh(groundGeo, mat('#b9a56a'));
+  groundMesh.position.set(O.x, -0.04, O.z - 10);
+  root.add(groundMesh);
+  owned.push(groundGeo);
   box(0, 0.025, 34, 120, 0.03, 44, '#cfc9bb');
   box(0, 0.04, 52, 150, 0.03, 14, '#5d6268');
   for (let x = -66; x <= 66; x += 12) box(x, 0.06, 52, 6, 0.01, 0.5, '#f2f0e6');
@@ -359,8 +365,8 @@ export function createBroZone({ scene }) {
   sign(label('ARRIVALS EXIT', '도착 출구', 6.2, 1.4), 4.0, 0.9, 0, 4.25, -31.98, 0);
 
   // 바깥 승차장, 출구 캐노피, 짧은 도로
-  box(0, 0.01, -40, 36, 0.02, 16, '#cfc6b2');
-  box(0, 0.018, -48, 8, 0.02, 32, '#5c6168');
+  box(0, 0.002, -40, 36, 0.02, 16, '#cfc6b2');
+  box(0, 0.012, -48, 8, 0.02, 32, '#5c6168');
   box(0, 3.85, -37.2, 16, 0.22, 9.6, '#f4efe4');
   box(0, 3.83, -42.0, 16.1, 0.36, 0.12, '#234f7c');
   // 출구 캐노피에 가리지 않도록 캐노피 앞쪽 위에 공항 표지를 단다
@@ -417,6 +423,9 @@ export function createBroZone({ scene }) {
   for (let i = 0; i < 6; i++) palms.push([24 + (i % 2) * 3, 16 - i * 8]);
   for (const side of [-1, 1]) for (let i = 0; i < 3; i++) palms.push([side * (10 + i * 4.5), -61 - (i % 2) * 2]);
   for (const side of [-1, 1]) for (let i = 0; i < 3; i++) palms.push([side * (11 + i * 5), 17.5]);
+  const clearPalms = palms.filter(([x, z]) => distanceToBroRoute(O.x + x, O.z + z) >= 6.5);
+  palms.length = 0;
+  palms.push(...clearPalms);
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palms.length);
   const fronds = new THREE.InstancedMesh(frondGeo, frondMat, palms.length * 5);
   const mtx = new THREE.Matrix4(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1);
@@ -447,8 +456,9 @@ export function createBroZone({ scene }) {
     if (z > 11 && z < 61 && Math.abs(x) < 62) continue;
     if (Math.abs(x) < 17 && z < -30) continue; // 주차장 차량 주변은 비워 둔다
     if (Math.abs(x) > 16 && Math.abs(x) < 44 && z > -58 && z < -34) continue;
+    if (distanceToBroRoute(O.x + x, O.z + z) < 6.0) continue;
     tuftSpots.push([x, z]);
-    if (tuftSpots.length % 6 === 0) shrubSpots.push([x + 0.8, z + 0.5]);
+    if (tuftSpots.length % 6 === 0 && distanceToBroRoute(O.x + x + 0.8, O.z + z + 0.5) >= 6.5) shrubSpots.push([x + 0.8, z + 0.5]);
   }
   const tufts = new THREE.InstancedMesh(tuftGeo, mat('#ffffff'), tuftSpots.length * 3);
   tuftSpots.forEach(([x, z], i) => {

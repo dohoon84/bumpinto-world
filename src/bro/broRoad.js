@@ -5,6 +5,43 @@ import { BRO_ROUTE, BRO_ROUTE_LENGTH } from './broRoute.js';
 const CHUNK = 700;
 const ROAD_W = 7.4;
 
+let routeGrid = null;
+const ROUTE_GRID_CELL = 60;
+function getRouteGrid() {
+  if (routeGrid) return routeGrid;
+  routeGrid = new Map();
+  for (let i = 0; i < BRO_ROUTE.length - 1; i++) {
+    const [ax, az] = BRO_ROUTE[i], [bx, bz] = BRO_ROUTE[i + 1];
+    const gx0 = Math.floor((Math.min(ax, bx) - 40) / ROUTE_GRID_CELL);
+    const gx1 = Math.floor((Math.max(ax, bx) + 40) / ROUTE_GRID_CELL);
+    const gz0 = Math.floor((Math.min(az, bz) - 40) / ROUTE_GRID_CELL);
+    const gz1 = Math.floor((Math.max(az, bz) + 40) / ROUTE_GRID_CELL);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const k = gx + ',' + gz;
+        let arr = routeGrid.get(k);
+        if (!arr) { arr = []; routeGrid.set(k, arr); }
+        arr.push(i);
+      }
+    }
+  }
+  return routeGrid;
+}
+
+export function distanceToBroRoute(x, z) {
+  const arr = getRouteGrid().get(Math.floor(x / ROUTE_GRID_CELL) + ',' + Math.floor(z / ROUTE_GRID_CELL));
+  if (!arr) return Infinity;
+  let best = Infinity;
+  for (const i of arr) {
+    const [ax, az] = BRO_ROUTE[i], [bx, bz] = BRO_ROUTE[i + 1];
+    const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+    const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 function cumOf(pts) {
   const c = [0];
   for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -24,7 +61,7 @@ export function sampleRoute(pts, cum, s) {
   return { x: a[0] + dx * t, z: a[1] + dz * t, tx: dx / len, tz: dz / len, yaw: Math.atan2(dx, dz) };
 }
 
-function ribbon(samples, half, y, color, owned) {
+function ribbon(samples, half, y, color, owned, polyOffset = 0) {
   const pos = [], idx = [];
   samples.forEach((p, i) => {
     const nx = -p.tz, nz = p.tx;
@@ -35,7 +72,11 @@ function ribbon(samples, half, y, color, owned) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  const m = new THREE.MeshLambertMaterial({
+    color,
+    side: THREE.DoubleSide,
+    ...(polyOffset ? { polygonOffset: true, polygonOffsetFactor: polyOffset, polygonOffsetUnits: polyOffset } : {}),
+  });
   owned.push(g, m);
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = true;
@@ -85,18 +126,18 @@ export function createBroRoad({ scene }) {
     g.name = 'bro-road-chunk-' + ci;
     const ground = ribbon(samples, 46, 0.0, ci % 3 === 1 ? '#b8b282' : '#c6bf8f', owned);
     const shoulder = ribbon(samples, ROAD_W / 2 + 1.3, 0.016, '#b9a77a', owned);
-    const road = ribbon(samples, ROAD_W / 2, 0.035, '#4d5258', owned);
+    const road = ribbon(samples, ROAD_W / 2, 0.045, '#4d5258', owned, -1);
     // 중앙 이중 황색선
     const line = new THREE.Group();
     for (const off of [-0.11, 0.11]) {
       const shifted = samples.map((p) => ({ ...p, x: p.x + (-p.tz) * off, z: p.z + p.tx * off }));
-      line.add(ribbon(shifted, 0.055, 0.052, '#f2c230', owned));
+      line.add(ribbon(shifted, 0.055, 0.062, '#f2c230', owned, -2));
     }
     // 가장자리 흰 선
     const edges = [];
     for (const side of [-1, 1]) {
       const shifted = samples.map((p) => ({ ...p, x: p.x + (-p.tz) * side * (ROAD_W / 2 - 0.25), z: p.z + p.tx * side * (ROAD_W / 2 - 0.25) }));
-      edges.push(ribbon(shifted, 0.07, 0.049, '#f4f1e6', owned));
+      edges.push(ribbon(shifted, 0.07, 0.058, '#f4f1e6', owned, -2));
     }
     g.add(ground, shoulder, road, line, ...edges);
     const east = samples.map((p) => ({ ...p, x: p.x + 150 }));
@@ -108,13 +149,16 @@ export function createBroRoad({ scene }) {
     for (let s = s0 + 30; s < s1; s += 55) {
       const p = sampleRoute(pts, cum, s);
       const side = Math.floor(s / 55) % 2 ? 1 : -1;
-      poles.push([p.x + (-p.tz) * side * 8.5, p.z + p.tx * side * 8.5]);
+      const px = p.x + (-p.tz) * side * 8.5, pz = p.z + p.tx * side * 8.5;
+      if (distanceToBroRoute(px, pz) >= 6.5) poles.push([px, pz]);
     }
     for (let s = s0; s < s1; s += 28) {
       const p = sampleRoute(pts, cum, s);
       for (const side of [-1, 1]) {
         const off = 12 + rnd() * 26;
-        shrubs.push([p.x + (-p.tz) * side * off, p.z + p.tx * side * off, 0.6 + rnd() * 0.9]);
+        const sz = 0.6 + rnd() * 0.9;
+        const sx = p.x + (-p.tz) * side * off, szp = p.z + p.tx * side * off;
+        if (distanceToBroRoute(sx, szp) >= 6.5) shrubs.push([sx, szp, sz]);
       }
     }
     const pm = new THREE.InstancedMesh(poleGeo, poleMat, Math.max(1, poles.length));
@@ -140,6 +184,7 @@ export function createBroRoad({ scene }) {
   marks.forEach((s, i) => {
     const p = sampleRoute(pts, cum, s);
     const x = p.x - (-p.tz) * 7.2, z = p.z - p.tx * 7.2;
+    if (distanceToBroRoute(x, z) < 6.0) return;
     const post = new THREE.Mesh(postGeo, postMat);
     post.position.set(x, 1.6, z);
     const tex = i === 0 ? signTex[0] : labelTex('STARBASE', Math.max(1, Math.round((total - s) / 1609)) + ' MI');
@@ -187,7 +232,10 @@ export function createBroRoad({ scene }) {
     const refl = [];
     for (let s = c.s0 + 20; s < c.s1; s += 40) {
       const p = sampleRoute(pts, cum, s);
-      for (const side of [-1, 1]) refl.push([p.x + (-p.tz) * side * 5.2, p.z + p.tx * side * 5.2]);
+      for (const side of [-1, 1]) {
+        const rx = p.x + (-p.tz) * side * 5.2, rz = p.z + p.tx * side * 5.2;
+        if (distanceToBroRoute(rx, rz) >= 4.8) refl.push([rx, rz]);
+      }
     }
     const rm = new THREE.InstancedMesh(reflGeo, reflMat, Math.max(1, refl.length));
     const rt = new THREE.InstancedMesh(reflTopGeo, reflTopMat, Math.max(1, refl.length));
@@ -202,7 +250,8 @@ export function createBroRoad({ scene }) {
         if (rnd() < 0.45) continue;
         const rx = 8 + rnd() * 8, rz = 6 + rnd() * 6;
         const off = Math.max(rx, rz) * 1.25 + 8 + rnd() * 10;
-        pools.push([p.x + (-p.tz) * side * off, p.z + p.tx * side * off, rx, rz]);
+        const qx = p.x + (-p.tz) * side * off, qz = p.z + p.tx * side * off;
+        if (distanceToBroRoute(qx, qz) - Math.max(rx, rz) * 1.18 >= 6.0) pools.push([qx, qz, rx, rz]);
       }
     }
     const rotX = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
@@ -221,7 +270,8 @@ export function createBroRoad({ scene }) {
       for (let k = 0; k < 26; k++) {
         const a = (k / 26) * Math.PI * 2 + i * 0.7 + ((k * 13) % 7) * 0.04;
         const rr = 1.03 + ((k * 5 + i) % 4) * 0.04;
-        reeds.push([q[0] + Math.cos(a) * q[2] * rr, q[1] + Math.sin(a) * q[3] * rr, 0.75 + ((k * 7 + i) % 6) * 0.14]);
+        const rx = q[0] + Math.cos(a) * q[2] * rr, rz = q[1] + Math.sin(a) * q[3] * rr;
+        if (distanceToBroRoute(rx, rz) >= 6.0) reeds.push([rx, rz, 0.75 + ((k * 7 + i) % 6) * 0.14]);
       }
     });
     const rdm = new THREE.InstancedMesh(reedGeo, reedMat, Math.max(1, reeds.length));
