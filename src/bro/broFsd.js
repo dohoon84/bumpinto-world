@@ -66,6 +66,36 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     canvas.style.cssText = 'display:block;background:#102033;border-radius:6px;width:76px;height:42px;';
     hud.querySelector('.spd').style.fontSize = '17px';
   }
+  let chip = null;
+  if (mobile) {
+    const collapse = document.createElement('button');
+    collapse.type = 'button';
+    collapse.dataset.fsd = 'collapse';
+    collapse.textContent = '접기';
+    collapse.setAttribute('aria-expanded', 'true');
+    hud.querySelector('.fsd-actions').appendChild(collapse);
+    chip = document.createElement('button');
+    chip.type = 'button';
+    chip.dataset.fsd = 'expand';
+    chip.className = 'fsd-chip';
+    chip.setAttribute('aria-expanded', 'false');
+    chip.style.cssText = 'border:0;border-radius:12px;padding:8px 12px;background:#081624e6;color:#eaf6ff;font:800 12px system-ui;pointer-events:auto;';
+    chip.textContent = 'FSD ▾';
+    hud.appendChild(chip);
+    const style = document.createElement('style');
+    style.textContent = '#bro-fsd-hud:not(.collapsed)>.fsd-chip{display:none!important}'
+      + '#bro-fsd-hud.collapsed{width:auto!important;padding:0!important;background:transparent!important;grid-template-columns:auto!important}'
+      + '#bro-fsd-hud.collapsed>*{display:none!important}'
+      + '#bro-fsd-hud.collapsed>.fsd-chip{display:block!important;grid-column:1;grid-row:1}';
+    document.head.appendChild(style);
+    const setCollapsed = (on) => {
+      hud.classList.toggle('collapsed', on);
+      collapse.setAttribute('aria-expanded', String(!on));
+    };
+    collapse.onclick = (e) => { e.stopPropagation(); setCollapsed(true); };
+    chip.onclick = (e) => { e.stopPropagation(); setCollapsed(false); };
+    setCollapsed(true);
+  }
   const ctx2 = canvas.getContext('2d');
 
   let active = false;
@@ -195,6 +225,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     ctx2.fillStyle = '#9fe7ff';
     ctx2.fillRect(70, 62, 10, 16);
     hud.querySelector('.spd').textContent = Math.round(v * 3.6) + ' km/h';
+    if (chip) chip.textContent = (manual ? '직접 운전' : 'FSD') + ' · ' + Math.round(v * 3.6) + ' km/h ▾';
     hud.querySelector('.lim').textContent = limitMph + ' mph';
     hud.querySelector('.rem').textContent = '남은 거리 ' + (remain / 1000).toFixed(1) + ' km';
     const [mm, ss] = splitEta(eta);
