@@ -466,7 +466,8 @@ export function createSedan() {
     [2.18, 0.84, 0.6, 0.7, 0.58],
     [HL, 0.76, 0.56, 0.6, 0.52],
   ];
-  add(merged([paint(lower, color), paint(upperBody(up), color)]), S.paint);
+  const shellM = add(merged([paint(lower, color), paint(upperBody(up), color)]), S.paint);
+  shellM.userData.cabinHide = true; // 윗면이 막혀 있어 실내 시점에서는 숨긴다
 
   // 유리: 앞유리, 옆유리 (짙은 틴트)
   const glass = [
@@ -478,9 +479,11 @@ export function createSedan() {
     ]),
   ];
   const gm = add(merged(glass), S.glass, false); gm.renderOrder = 2;
+  gm.userData.cabinGlass = true;
   // 짙은 틴트 유리 지붕 + 뒷유리까지 이어지는 글라스: 반사·불투명도를 높여 실내가 비치지 않게
   const roof = topPanel(up, 0.36, -1.86, 0.94, 0.014, 8);
   const rm = add(roof, S.roofGlass, false); rm.renderOrder = 3;
+  rm.userData.cabinHide = true;
   // 차체색 지붕 테두리 프레임
   const frame = [];
   const rail = (z0, z1) => {
@@ -493,7 +496,8 @@ export function createSedan() {
   rail(0.4, -1.86);
   { const A = topAt(up, 0.36); frame.push(paint(box(A.wt * 2, 0.035, 0.07, 0, A.yt + 0.02, 0.36), color)); }
   { const A = topAt(up, -1.86); frame.push(paint(box(A.wt * 2, 0.035, 0.07, 0, A.yt + 0.02, -1.86), color)); }
-  add(merged(frame), S.paint);
+  const frameM = add(merged(frame), S.paint);
+  frameM.userData.cabinHide = true;
 
   // 트림: 휠아치, 하부, 사이드 미러(검정), 디퓨저
   const trim = [];
@@ -562,5 +566,6 @@ export function createSedan() {
 
   addWheels(car, [[-0.84, 1.45, true], [0.84, 1.45, true], [-0.84, -1.45, false], [0.84, -1.45, false]], 0.35, 0.25, 'aero', false);
   car.userData.body = body;
+  car.userData.screen = { canvas: sc, texture: sct };
   return car;
 }

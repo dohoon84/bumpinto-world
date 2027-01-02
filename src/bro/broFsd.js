@@ -35,7 +35,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   const car = createSedan();
   const lx = 12.69, lz = -38.77; // 연결 도로 우측 차선
   car.position.set(O.x + lx, 0.02, O.z + lz);
-  car.rotation.y = 0.5;
+  car.rotation.y = 0.4928;
   scene.add(car);
   const mark = marker();
   mark.position.set(0, 2.2, 0);
@@ -51,14 +51,6 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   hud.style.cssText = 'position:fixed;left:12px;bottom:150px;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:10px 12px;border-radius:14px;font:700 13px system-ui;min-width:168px;';
   hud.innerHTML = '<div style="font-weight:900;margin-bottom:4px">FSD 자율주행 (Self-Driving)</div><canvas width="150" height="90" style="display:block;background:#102033;border-radius:8px"></canvas><div class="spd" style="font-size:26px;font-weight:900;margin-top:4px">0 km/h</div><div class="lim" style="display:inline-block;background:#fff;color:#111;border:3px solid #c00;border-radius:6px;padding:2px 8px;font-weight:900"></div><div class="rem"></div><div class="eta"></div><div style="margin-top:6px;display:flex;gap:6px;pointer-events:auto"><button type="button" data-fsd="view">시점</button><button type="button" data-fsd="mode">직접 운전</button><button type="button" data-fsd="exit">내리기</button></div>';
   document.body.appendChild(hud);
-  const cabinView = document.createElement('div');
-  cabinView.id = 'bro-fsd-cabin';
-  cabinView.style.cssText = 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);display:none;z-index:47;background:#0c0e12ee;border:6px solid #1b1e24;border-radius:18px;padding:8px;pointer-events:none;';
-  cabinView.innerHTML = '<div style="color:#9fb3c8;font:700 11px system-ui;margin-bottom:4px;text-align:center">실내 시점 · 센터 터치스크린</div>';
-  const cabinCanvas = document.createElement('canvas'); cabinCanvas.width = 256; cabinCanvas.height = 160;
-  cabinCanvas.style.cssText = 'display:block;width:320px;height:200px;border-radius:8px;';
-  cabinView.appendChild(cabinCanvas);
-  document.body.appendChild(cabinView);
   const canvas = hud.querySelector('canvas');
   const ctx2 = canvas.getContext('2d');
 
@@ -70,6 +62,8 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   let done = false;
   let etaCache = -1, etaClock = 0;
   let manual = false;
+  let recovering = false;
+  let screenClock = 0;
   let mh = 0.5;
   const manualState = { v: 0, steer: 0, h: 0.5, x: 0, z: 0 };
   const keys = new Set();
@@ -80,8 +74,8 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   const modeBtn = hud.querySelector('[data-fsd=mode]');
   function setManual(on) {
     manual = on;
-    if (on) mh = state.h;
-    else s = projectS(state.x, state.z);
+    if (on) { mh = state.h; recovering = false; }
+    else { s = projectS(state.x, state.z); recovering = true; } // 도로로 부드럽게 복귀
     modeBtn.textContent = on ? 'FSD 켜기' : '직접 운전';
     hud.querySelector('div').textContent = on ? '직접 운전 (Manual)' : 'FSD 자율주행 (Self-Driving)';
   }
@@ -122,10 +116,12 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     if (!active) return;
     active = false;
     v = 0;
+    interior = false;
+    interiorOn = false;
+    applyCabin(false);
     player.visible = true;
     player.position.set(state.x + Math.cos(state.h) * 2.4, 0.12, state.z - Math.sin(state.h) * 2.4);
     hud.style.display = 'none';
-    cabinView.style.display = 'none';
     pedals.show(false);
     cam.dist = 7;
     cam.pitch = 0.18;
@@ -191,6 +187,77 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     hud.querySelector('.eta').textContent = '도착 예상 ' + mm + '분 ' + ss + '초';
   }
 
+  // 실내 카메라: 운전석 눈높이에서 앞유리를 통해 도로를 본다. 렌더 직전에 카메라를 옮긴다.
+  let interiorOn = false;
+  const eyeLocal = new THREE.Vector3(-0.38, 1.2, -0.02);
+  const lookLocal = new THREE.Vector3(-0.3, 0.95, 14);
+  const tmpEye = new THREE.Vector3(), tmpLook = new THREE.Vector3();
+  const prevBeforeRender = scene.onBeforeRender;
+  scene.onBeforeRender = function (renderer, sc, camera, ...rest) {
+    prevBeforeRender.call(this, renderer, sc, camera, ...rest);
+    if (!interiorOn) return;
+    car.updateMatrixWorld();
+    tmpEye.copy(eyeLocal); car.localToWorld(tmpEye);
+    tmpLook.copy(lookLocal); car.localToWorld(tmpLook);
+    camera.position.copy(tmpEye);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(tmpLook);
+    camera.updateMatrixWorld(true);
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  };
+  // 실내 시점: 막힌 차체 윗면·유리 지붕·지붕 프레임을 숨기고 앞유리는 옅게 해서 도로가 보이게 한다.
+  let cabinApplied = false;
+  const cabinSaved = [];
+  function applyCabin(on) {
+    if (on === cabinApplied) return;
+    cabinApplied = on;
+    if (on) {
+      cabinSaved.length = 0;
+      car.traverse((m) => {
+        if (!m.isMesh) return;
+        if (m.userData.cabinHide) { cabinSaved.push([m, 'visible', m.visible]); m.visible = false; }
+        if (m.userData.cabinGlass) {
+          cabinSaved.push([m, 'opacity', m.material.opacity]);
+          m.material = m.material.clone();
+          m.material.opacity = 0.18;
+          m.material.depthWrite = false;
+        }
+      });
+      cabinSaved.push([player, 'visible', player.visible]);
+      player.visible = false;
+    } else {
+      for (const [obj, key, val] of cabinSaved) obj[key] = val;
+      cabinSaved.length = 0;
+    }
+  }
+  function drawScreen(limitMph, remain, eta) {
+    const scr = car.userData.screen;
+    if (!scr) return;
+    const g = scr.canvas.getContext('2d');
+    g.fillStyle = '#0b1a2b'; g.fillRect(0, 0, 256, 160);
+    g.fillStyle = '#1f4f7a'; g.fillRect(8, 8, 150, 144);
+    // 지도: 경로 일부
+    g.strokeStyle = '#7fd4ff'; g.lineWidth = 5; g.beginPath();
+    const pts = road.pts; const n = pts.length;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const p of pts) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
+    const k = Math.min(130 / (maxX - minX || 1), 124 / (maxZ - minZ || 1));
+    for (let i = 0; i < n; i += 4) {
+      const x = 18 + (pts[i][0] - minX) * k, y = 150 - (pts[i][1] - minZ) * k;
+      if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(18 + (state.x - minX) * k, 150 - (state.z - minZ) * k, 6, 0, Math.PI * 2); g.fill();
+    // 자율주행 차선 시각화
+    g.fillStyle = '#16324a'; g.beginPath(); g.moveTo(176, 150); g.lineTo(196, 70); g.lineTo(226, 70); g.lineTo(246, 150); g.fill();
+    g.strokeStyle = '#dfe7ee'; g.lineWidth = 2; g.beginPath(); g.moveTo(178, 148); g.lineTo(197, 72); g.moveTo(244, 148); g.lineTo(225, 72); g.stroke();
+    g.fillStyle = '#9fe7ff'; g.fillRect(204, 118, 14, 22);
+    g.fillStyle = '#eaf6ff'; g.font = 'bold 26px sans-serif'; g.fillText(Math.round(v * 3.6) + '', 168, 36);
+    g.font = 'bold 14px sans-serif'; g.fillText('km/h', 214, 36);
+    g.fillText(Math.floor(eta / 60) + ' min', 170, 60);
+    scr.texture.needsUpdate = true;
+  }
+
   return {
     get active() { return active; },
     car,
@@ -230,7 +297,23 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
         if (v < target) v = Math.min(target, v + 1.8 * dt);
         else v = Math.max(target, v - 2.6 * dt);
       }
-      if (!manual) {
+      if (!manual && recovering) {
+        // 가장 가까운 도로의 우측 차선 앞쪽 점을 향해 저속으로 조향
+        s = projectS(state.x, state.z);
+        const lane = (ss) => { const p = road.sample(ss); return { x: p.x + (-p.tz) * 1.7, z: p.z + p.tx * 1.7, yaw: p.yaw }; };
+        const here = lane(s);
+        const distLane = Math.hypot(here.x - state.x, here.z - state.z);
+        // 멀리 벗어나 있으면 가장 가까운 우측 차선 점을 향하고, 가까워지면 그 앞쪽을 향해 진행 방향에 맞춘다.
+        const tgt = distLane > 8 ? here : lane(s + 8);
+        const want = Math.atan2(tgt.x - state.x, tgt.z - state.z);
+        const err = Math.atan2(Math.sin(want - state.h), Math.cos(want - state.h));
+        manualState.v = v; manualState.steer = manualState.steer || 0; manualState.h = state.h; manualState.x = state.x; manualState.z = state.z;
+        const slow = v > 6 ? -0.6 : v < 4.5 ? 0.6 : 0;
+        stepVehicle(manualState, dt, slow, THREE.MathUtils.clamp(-err * 1.6, -1, 1), { maxV: 38, wb: 2.84 });
+        v = Math.max(0, manualState.v); state.x = manualState.x; state.z = manualState.z; state.h = manualState.h;
+        const dh = Math.atan2(Math.sin(here.yaw - state.h), Math.cos(here.yaw - state.h));
+        if (distLane < 0.6 && Math.abs(dh) < 0.12) { recovering = false; s = projectS(state.x, state.z); }
+      } else if (!manual) {
         s = Math.min(road.total, s + v * dt);
         const p = road.sample(s);
         // 우측 차선
@@ -243,22 +326,17 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
       for (const w of car.userData.wheels) w.rotation.x += v * dt / 0.34;
       player.position.set(state.x, 0.45, state.z);
       player.rotation.y = state.h;
-      cabinView.style.display = interior ? 'block' : 'none';
-      if (interior) {
-        const src = document.getElementById('bro-sedan-screen-src');
-        if (src) cabinCanvas.getContext('2d').drawImage(src, 0, 0);
-        cam.mode = 'follow';
-        // 실내 시점: 뒤에서 내려다보는 대신 실내 화면을 HUD 옆에 크게 보여 준다
-        cam.dist = 11;
-        cam.pitch = 0.24;
-        followCamera(cam, state.h, v, dt);
-      } else {
-        cam.dist = 11;
-        followCamera(cam, state.h, v, dt);
-      }
+      interiorOn = interior && active;
+      applyCabin(interiorOn);
       etaClock -= dt;
       if (etaClock <= 0 || etaCache < 0) { etaCache = simulateEta(s, v); etaClock = 1; }
       const eta = etaCache;
+      screenClock -= dt;
+      if (screenClock <= 0) { screenClock = 0.25; drawScreen(limitMph, remain, eta); }
+      if (!interior) {
+        cam.dist = 11;
+        followCamera(cam, state.h, v, dt);
+      }
       drawHud(limitMph, remain, eta);
       if (s >= road.total - 0.4) {
         done = true;
