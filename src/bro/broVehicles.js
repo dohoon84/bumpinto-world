@@ -50,6 +50,7 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
   const prompt = document.createElement('button');
   prompt.id = 'bro-drive-prompt';
   prompt.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);display:none;z-index:46;border:0;border-radius:14px;padding:10px 16px;font:800 15px system-ui;background:#ffd23f;color:#13264a;';
+  if (mobile) Object.assign(prompt.style, { bottom: '64px', padding: '7px 14px', font: '800 14px system-ui', whiteSpace: 'nowrap' });
   document.body.appendChild(prompt);
   const hud = document.createElement('div');
   hud.id = 'bro-drive-hud';

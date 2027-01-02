@@ -186,7 +186,7 @@ export function createCorridorBuses(root, T, { crossings, terrain, overlay, live
   const fmt = (a) => {
     if (a.etaSec == null) return a.text || '정보 없음';
     if (a.state === '정차 중' || a.etaSec < 8) return a.state || '곧 도착';
-    const mm = Math.floor(a.etaSec / 60), ss = Math.round(a.etaSec % 60);
+    const totalSec = Math.round(a.etaSec), mm = Math.floor(totalSec / 60), ss = totalSec % 60;
     return (mm ? `${mm}분 ` : '') + `${ss}초`;
   };
   let panelStop = null;

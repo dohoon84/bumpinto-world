@@ -14,6 +14,11 @@ export function broFsdEnabled(search = typeof location !== 'undefined' ? locatio
 
 const MPH = 0.44704;
 
+function splitEta(seconds) {
+  const total = Math.max(0, Math.round(seconds));
+  return [Math.floor(total / 60), total % 60];
+}
+
 function limitAt(s) {
   for (const [, b, mph] of BRO_SPEED_LIMITS) if (s <= b) return mph;
   return BRO_SPEED_LIMITS[BRO_SPEED_LIMITS.length - 1][2];
@@ -34,17 +39,33 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
   const prompt = document.createElement('button');
   prompt.id = 'bro-fsd-prompt';
   prompt.style.cssText = 'position:fixed;left:50%;bottom:196px;transform:translateX(-50%);display:none;z-index:47;border:0;border-radius:14px;padding:10px 16px;font:800 15px system-ui;background:#5ad0ff;color:#082033;';
+  if (mobile) Object.assign(prompt.style, { bottom: '64px', padding: '7px 14px', font: '800 14px system-ui', whiteSpace: 'nowrap' });
   document.body.appendChild(prompt);
 
   const hud = document.createElement('div');
   hud.id = 'bro-fsd-hud';
   hud.style.cssText = mobile
-    ? 'position:fixed;left:10px;bottom:106px;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:6px 8px;border-radius:12px;font:700 11px system-ui;min-width:136px;'
+    ? 'position:fixed;left:10px;top:106px;bottom:auto;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:6px 8px;border-radius:12px;font:700 11px/1.25 system-ui;box-sizing:border-box;width:300px;'
     : 'position:fixed;left:12px;bottom:150px;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:10px 12px;border-radius:14px;font:700 13px system-ui;min-width:168px;';
   hud.innerHTML = '<div style="font-weight:900;margin-bottom:4px">FSD 자율주행 (Self-Driving)</div><canvas width="150" height="90" style="display:block;background:#102033;border-radius:8px"></canvas><div class="spd" style="font-size:26px;font-weight:900;margin-top:4px">0 km/h</div><div class="lim" style="display:inline-block;background:#fff;color:#111;border:3px solid #c00;border-radius:6px;padding:2px 8px;font-weight:900"></div><div class="rem"></div><div class="eta"></div><div style="margin-top:6px;display:flex;gap:6px;pointer-events:auto"><button type="button" data-fsd="view">시점</button><button type="button" data-fsd="mode">직접 운전</button><button type="button" data-fsd="exit">내리기</button></div>';
   document.body.appendChild(hud);
   const canvas = hud.querySelector('canvas');
-  if (mobile) { canvas.style.cssText = 'display:block;background:#102033;border-radius:6px;width:118px;height:56px;'; hud.querySelector('.spd').style.fontSize = '18px'; }
+  if (mobile) {
+    const style = document.createElement('style');
+    style.textContent = '#bro-fsd-hud{grid-template-columns:76px 1fr auto;gap:3px 6px;align-items:center;white-space:nowrap}'
+      + '#bro-fsd-hud>.fsd-title{grid-column:1 / -1;margin-bottom:0!important}'
+      + '#bro-fsd-hud>canvas{grid-column:1;grid-row:2 / 4}'
+      + '#bro-fsd-hud>.spd{grid-column:2;grid-row:2;margin-top:0!important}'
+      + '#bro-fsd-hud>.lim{grid-column:3;grid-row:2;border-width:2px!important;padding:0 5px!important}'
+      + '#bro-fsd-hud>.rem{grid-column:2 / 4;grid-row:3}'
+      + '#bro-fsd-hud>.eta,#bro-fsd-hud>.fsd-actions{grid-column:1 / -1}'
+      + '#bro-fsd-hud>.fsd-actions{margin-top:1px!important}';
+    document.head.appendChild(style);
+    hud.firstElementChild.classList.add('fsd-title');
+    hud.lastElementChild.classList.add('fsd-actions');
+    canvas.style.cssText = 'display:block;background:#102033;border-radius:6px;width:76px;height:42px;';
+    hud.querySelector('.spd').style.fontSize = '17px';
+  }
   const ctx2 = canvas.getContext('2d');
 
   let active = false;
@@ -101,7 +122,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     interior = false;
     setManual(false);
     player.visible = false;
-    hud.style.display = 'block';
+    hud.style.display = mobile ? 'grid' : 'block';
     cam.dist = 11;
     cam.pitch = 0.24;
   }
@@ -176,8 +197,8 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     hud.querySelector('.spd').textContent = Math.round(v * 3.6) + ' km/h';
     hud.querySelector('.lim').textContent = limitMph + ' mph';
     hud.querySelector('.rem').textContent = '남은 거리 ' + (remain / 1000).toFixed(1) + ' km';
-    const mm = Math.floor(eta / 60), ss = Math.round(eta % 60);
-    hud.querySelector('.eta').textContent = '도착 예상 ' + mm + '분 ' + ss + '초';
+    const [mm, ss] = splitEta(eta);
+    hud.querySelector('.eta').textContent = '도착 예상 ' + mm + '분 ' + String(ss).padStart(2, '0') + '초';
   }
 
   // 실내 카메라: 운전석 눈높이에서 앞유리를 통해 도로를 본다. 렌더 직전에 카메라를 옮긴다.
@@ -241,7 +262,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
     g.fillStyle = '#9fe7ff'; g.fillRect(204, 118, 14, 22);
     g.fillStyle = '#eaf6ff'; g.font = 'bold 26px sans-serif'; g.fillText(Math.round(v * 3.6) + '', 168, 36);
     g.font = 'bold 14px sans-serif'; g.fillText('km/h', 214, 36);
-    g.fillText(Math.floor(eta / 60) + ' min', 170, 60);
+    g.fillText(splitEta(eta)[0] + ' min', 170, 60);
     scr.texture.needsUpdate = true;
   }
 

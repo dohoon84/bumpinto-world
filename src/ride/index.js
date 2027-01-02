@@ -1051,7 +1051,7 @@ export function mountRide({ corridor, getPlayer, remotes, camera, cam, setMode, 
     const set = (k, v) => { const el = document.querySelector(`#handset [data-live="${k}"]`); if (el && el.textContent !== v) el.textContent = v; };
     set('km', (remainM(ride) / 1000).toFixed(1)); set('kmh', String(Math.round(ride.t.v * 3.6))); set('gone', (ride.dist / 1000).toFixed(1));
   }
-  const fmtDur = (s) => (s >= 60 ? `${Math.floor(s / 60)}${isEn() ? 'm ' : '분 '}${Math.round(s % 60)}${isEn() ? 's' : '초'}` : `${Math.round(s)}${isEn() ? 's' : '초'}`);
+  const fmtDur = (s) => (Math.round(s) >= 60 ? `${Math.floor(Math.round(s) / 60)}${isEn() ? 'm ' : '분 '}${Math.round(s) % 60}${isEn() ? 's' : '초'}` : `${Math.round(s)}${isEn() ? 's' : '초'}`);
   const fmtTime = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   if (handset?.addApp) {
     handset.addApp({

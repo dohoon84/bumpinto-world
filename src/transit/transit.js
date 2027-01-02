@@ -150,7 +150,7 @@ export function buildTransit(scene, T, world, overlay, { mode = 'sim', proxy, fi
   const fmt = (a) => {
     if (a.etaSec == null) return a.text || '정보 없음';
     if (a.state === '정차 중' || a.etaSec < 8) return a.state || '곧 도착';
-    const m = Math.floor(a.etaSec / 60), s = Math.round(a.etaSec % 60);
+    const totalSec = Math.round(a.etaSec), m = Math.floor(totalSec / 60), s = totalSec % 60;
     return (m ? `${m}분 ` : '') + `${s}초`;
   };
   const renderPanel = (playerPos) => {

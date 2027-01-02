@@ -34,7 +34,7 @@ async function load() {
   refreshHandsetApp(ID);
 }
 
-const fmtDur = (s) => (s >= 60 ? `${Math.floor(s / 60)}${tr('분 ', 'm ')}${Math.round(s % 60)}${tr('초', 's')}` : `${Math.round(s)}${tr('초', 's')}`);
+const fmtDur = (s) => (Math.round(s) >= 60 ? `${Math.floor(Math.round(s) / 60)}${tr('분 ', 'm ')}${Math.round(s) % 60}${tr('초', 's')}` : `${Math.round(s)}${tr('초', 's')}`);
 const fmtTime = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const MODE_IC = { bus: '🚌', taxi: '🚕', subway: '🚇' };
 const KIND_IC = { quest: '✅', ach: '🏅', welcome: '🎁', beta: '🎁', board: '📝', move: '🚶', purchase: '🛒', refund: '↩️' };
