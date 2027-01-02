@@ -448,13 +448,20 @@ export function createIncheonCabin({ parent, gate, seat }) {
 
   // 짐칸 안쪽 면에 붙인 비상구 표시 (입구에서 통로 양옆으로 보임)
   const binExitGeo = new THREE.PlaneGeometry(0.5, 0.19); owned.push(binExitGeo);
-  { const uv = binExitGeo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); uv.needsUpdate = true; }
+  // 양면: 앞면은 통로 쪽, 뒷면은 텍스처를 좌우 반전해 뒤에서 봐도 글자가 바로 보이게
+  const exitBackTex = exitTex.clone(); exitBackTex.repeat.x = -1; exitBackTex.offset.x = 1; exitBackTex.needsUpdate = true;
+  const exitBackMat = new THREE.MeshBasicMaterial({ map: exitBackTex, side: THREE.FrontSide });
+  const exitFrontMat = new THREE.MeshBasicMaterial({ map: exitTex, side: THREE.FrontSide });
+  owned.push(exitBackTex, exitBackMat, exitFrontMat);
   for (const z of [CABIN.doorZ - 3.4, CABIN.doorZ - 8.0, CABIN.rearZ + 4.0]) for (const side of [-1, 1]) {
-    const sg = new THREE.Mesh(binExitGeo, exitMat);
-    sg.position.set(ax + side * 0.935, Y + 1.78, z);
-    sg.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
-    sg.visible = false; // 옆면 표시는 거울상으로 보여 숨김
-    detailRoot.add(sg);
+    const ry = side < 0 ? Math.PI / 2 : -Math.PI / 2; // 통로(가운데)를 향함
+    const front = new THREE.Mesh(binExitGeo, exitFrontMat);
+    front.position.set(ax + side * 0.935, Y + 1.78, z);
+    front.rotation.y = ry;
+    const back = new THREE.Mesh(binExitGeo, exitBackMat);
+    back.position.set(ax + side * 0.945, Y + 1.78, z);
+    back.rotation.y = ry + Math.PI;
+    detailRoot.add(front, back);
   }
   // 천장 조명 띠 양옆에 어두운 홈을 둬서 조명 띠가 드러나게
   for (const side of [-1, 1]) glow(ax + side * 0.36, Y + 2.105, midZ, 0.06, 0.02, len - 0.6, '#cfc6b4');
