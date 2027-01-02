@@ -89,6 +89,7 @@ import { createDepartureHost, airportFlight, pendingAirportFlight } from './corr
 import { broEnabled, BRO_BOUNDS, createBroZone } from './bro/broZone.js'; // [bro]
 import { createBroFlow } from './bro/broFlow.js'; // [bro]
 import { createBroRoad } from './bro/broRoad.js'; // [bro-road]
+import { createBroDrive, broDriveEnabled } from './bro/broVehicles.js'; // [bro-drive]
 let broFlow = null; let broZone = null; let broRecover = null; let broBlockedInstalled = false; let broLeft = false;
 import { mountPerfHud } from './corridor/perfHud.js'; // [corridor]
 import { mountAttribution } from './attribution.js'; // [attrib]
@@ -994,9 +995,11 @@ if (region.id === 'starbase' && broEnabled() && world.bounds && Number.isFinite(
   world.bounds = { ...b, islands: [{ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }, { ...BRO_BOUNDS }] };
 }
 let broRoad = null; // [bro-road]
+let broDrive = null; // [bro-drive]
 if (region.id === 'starbase' && broEnabled()) {
   broRoad = createBroRoad({ scene });
   if (world.bounds) world.bounds = { ...world.bounds, corridors: [...(world.bounds.corridors || []), broRoad.corridor()] };
+  if (broDriveEnabled()) broDrive = createBroDrive({ scene, road: broRoad, player, cam, mobile: mobileMode });
 }
 const statusEl = document.getElementById('presence-status');
 const presencePanel = document.getElementById('presence-panel');
@@ -3072,6 +3075,7 @@ function frameBody() {
 
   // 이동. 걸을 때는 카메라 기준, 바이크는 핸들(W 전진 · A/D 회전). 건물 안으로는 못 들어감.
   let { f, s, run, jump } = input.axes();
+  if (broDrive?.update(dt, f, s)) { f = 0; s = 0; jump = false; } // [bro-drive]
   if (ride?.active) { if (f || s || jump) idleTime = 0; f = 0; s = 0; jump = false; } // [ride] 탑승 중엔 걷기·점프 대신 차량이 움직임
   if (subway?.busy) { f = 0; s = 0; jump = false; } // [subway] 들어가는/나오는 페이드 동안
   if (incheonDep.busy) { f = 0; s = 0; jump = false; } // [incheon-dep] 체크인 카드·자동 이동 중
