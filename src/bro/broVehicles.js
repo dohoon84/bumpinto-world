@@ -130,17 +130,26 @@ export function createBroDrive({ scene, road, player, cam, mobile }) {
 
   return {
     get driving() { return !!driving; },
+    nearestDist() {
+      if (driving) return Infinity;
+      const p = player.position;
+      let bd = Infinity;
+      for (const v of vehicles) bd = Math.min(bd, Math.hypot(p.x - v.x, p.z - v.z));
+      return bd;
+    },
     vehicles,
-    update(dt, f, s) {
+    update(dt, f, s, { otherBusy = false, otherDist = Infinity } = {}) {
       t += dt;
       for (const v of vehicles) {
         v.marker.position.set(0, 2.1 + Math.sin(t * 3.2) * 0.3, 0);
-        v.marker.visible = v !== driving;
+        v.marker.visible = !otherBusy && v !== driving;
       }
       if (!driving) {
-        near = nearest();
-        prompt.style.display = near ? 'block' : 'none';
-        if (near) prompt.textContent = (mobile ? '' : 'E  ') + (near.kind === 'bike' ? '오토바이 타기' : '스포츠카 타기');
+        near = otherBusy ? null : nearest();
+        const nd = near ? Math.hypot(player.position.x - near.x, player.position.z - near.z) : Infinity;
+        const showPrompt = !!near && nd < otherDist;
+        prompt.style.display = showPrompt ? 'block' : 'none';
+        if (showPrompt) prompt.textContent = (mobile ? '' : 'E  ') + (near.kind === 'bike' ? '오토바이 타기' : '스포츠카 타기');
         return false;
       }
       prompt.style.display = mobile ? 'block' : 'none';

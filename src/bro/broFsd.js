@@ -50,10 +50,13 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
 
   const hud = document.createElement('div');
   hud.id = 'bro-fsd-hud';
-  hud.style.cssText = 'position:fixed;left:12px;bottom:150px;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:10px 12px;border-radius:14px;font:700 13px system-ui;min-width:168px;';
+  hud.style.cssText = mobile
+    ? 'position:fixed;left:10px;bottom:106px;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:6px 8px;border-radius:12px;font:700 11px system-ui;min-width:136px;'
+    : 'position:fixed;left:12px;bottom:150px;display:none;z-index:47;background:#081624e6;color:#eaf6ff;padding:10px 12px;border-radius:14px;font:700 13px system-ui;min-width:168px;';
   hud.innerHTML = '<div style="font-weight:900;margin-bottom:4px">FSD 자율주행 (Self-Driving)</div><canvas width="150" height="90" style="display:block;background:#102033;border-radius:8px"></canvas><div class="spd" style="font-size:26px;font-weight:900;margin-top:4px">0 km/h</div><div class="lim" style="display:inline-block;background:#fff;color:#111;border:3px solid #c00;border-radius:6px;padding:2px 8px;font-weight:900"></div><div class="rem"></div><div class="eta"></div><div style="margin-top:6px;display:flex;gap:6px;pointer-events:auto"><button type="button" data-fsd="view">시점</button><button type="button" data-fsd="mode">직접 운전</button><button type="button" data-fsd="exit">내리기</button></div>';
   document.body.appendChild(hud);
   const canvas = hud.querySelector('canvas');
+  if (mobile) { canvas.style.cssText = 'display:block;background:#102033;border-radius:6px;width:118px;height:56px;'; hud.querySelector('.spd').style.fontSize = '18px'; }
   const ctx2 = canvas.getContext('2d');
 
   let active = false;
@@ -217,13 +220,7 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
       cabinSaved.length = 0;
       car.traverse((m) => {
         if (!m.isMesh) return;
-        if (m.userData.cabinHide) { cabinSaved.push([m, 'visible', m.visible]); m.visible = false; }
-        if (m.userData.cabinGlass) {
-          cabinSaved.push([m, 'opacity', m.material.opacity]);
-          m.material = m.material.clone();
-          m.material.opacity = 0.18;
-          m.material.depthWrite = false;
-        }
+        if (m.userData.cabinHide || m.userData.cabinGlass) { cabinSaved.push([m, 'visible', m.visible]); m.visible = false; }
       });
       cabinSaved.push([player, 'visible', player.visible]);
       player.visible = false;
@@ -262,19 +259,22 @@ export function createBroFsd({ scene, road, player, cam, mobile }) {
 
   return {
     get active() { return active; },
+    get interior() { return interior && active; },
+    distanceToPlayer() { return active || done ? Infinity : Math.hypot(player.position.x - state.x, player.position.z - state.z); },
     car,
-    update(dt) {
+    update(dt, { otherBusy = false, otherDist = Infinity } = {}) {
       t += dt;
       mark.position.set(0, 2.2 + Math.sin(t * 3.2) * 0.3, 0);
-      mark.visible = !active;
+      mark.visible = !active && !otherBusy;
       if (!active) {
-        const n = near() && !done;
+        const d = done ? Infinity : Math.hypot(player.position.x - state.x, player.position.z - state.z);
+        const n = !otherBusy && d < 4.8 && d <= otherDist;
         prompt.style.display = n ? 'block' : 'none';
         if (n) prompt.textContent = (mobile ? '' : 'E  ') + 'FSD 자율주행 (Self-Driving)';
         return false;
       }
-      prompt.style.display = mobile ? 'block' : 'none';
-      if (mobile) prompt.textContent = '내리기';
+      prompt.style.display = (mobile && !interior) ? 'block' : 'none';
+      if (mobile && !interior) prompt.textContent = '내리기';
       if (manual) {
         let throttle = 0, steerIn = 0;
         if (keys.has('KeyW') || keys.has('ArrowUp') || pedal.gas) throttle = 1;

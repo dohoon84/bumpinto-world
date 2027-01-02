@@ -3079,8 +3079,10 @@ function frameBody() {
 
   // 이동. 걸을 때는 카메라 기준, 바이크는 핸들(W 전진 · A/D 회전). 건물 안으로는 못 들어감.
   let { f, s, run, jump } = input.axes();
-  if (broDrive?.update(dt, f, s)) { f = 0; s = 0; jump = false; } // [bro-drive]
-  if (broFsd?.update(dt)) { f = 0; s = 0; jump = false; } // [bro-fsd]
+  const broFsdDist = broFsd ? broFsd.distanceToPlayer() : Infinity;
+  const broDriveDist = broDrive ? broDrive.nearestDist() : Infinity;
+  if (broDrive?.update(dt, f, s, { otherBusy: !!broFsd?.active, otherDist: broFsdDist })) { f = 0; s = 0; jump = false; } // [bro-drive]
+  if (broFsd?.update(dt, { otherBusy: !!broDrive?.driving, otherDist: broDriveDist })) { f = 0; s = 0; jump = false; } // [bro-fsd]
   if (ride?.active) { if (f || s || jump) idleTime = 0; f = 0; s = 0; jump = false; } // [ride] 탑승 중엔 걷기·점프 대신 차량이 움직임
   if (subway?.busy) { f = 0; s = 0; jump = false; } // [subway] 들어가는/나오는 페이드 동안
   if (incheonDep.busy) { f = 0; s = 0; jump = false; } // [incheon-dep] 체크인 카드·자동 이동 중
